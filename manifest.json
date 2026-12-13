@@ -1,0 +1,12 @@
+{
+  "name": "Lilmiklin FM Staff",
+  "short_name": "Lilmiklin FM",
+  "description": "Bookings and announcements for Lilmiklin FM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#b3122b",
+  "theme_color": "#b3122b",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

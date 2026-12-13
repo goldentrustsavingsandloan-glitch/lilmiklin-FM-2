@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3122b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lilmiklin FM">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>Lilmiklin FM</title>
+<style>
+  :root { --red:#b3122b; --ink:#1c1c1e; --muted:#6b6b70; --bg:#f4f4f6; --card:#fff; --line:#e4e4e8; --ok:#1a7f45; --bad:#c62828; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); padding-bottom:env(safe-area-inset-bottom); }
+  header { background:var(--red); color:#fff; padding:12px 16px; padding-top:calc(12px + env(safe-area-inset-top)); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; gap:8px; }
+  header h1 { margin:0; font-size:17px; letter-spacing:.3px; }
+  header .who { font-size:12px; opacity:.85; }
+  header button { background:rgba(255,255,255,.18); color:#fff; border:0; padding:7px 11px; border-radius:8px; font-size:13px; margin-left:4px; }
+  main { max-width:640px; margin:0 auto; padding:14px; }
+  nav { display:flex; gap:6px; margin-bottom:14px; }
+  nav button { flex:1; padding:10px 4px; border:1px solid var(--line); background:var(--card); border-radius:10px; font-size:13px; font-weight:600; color:var(--muted); }
+  nav button.on { background:var(--red); color:#fff; border-color:var(--red); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  h2 { margin:0 0 4px; font-size:19px; }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 5px; }
+  input, textarea, select { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; font-size:16px; font-family:inherit; background:#fff; }
+  textarea { min-height:80px; resize:vertical; }
+  .seg { display:flex; gap:6px; }
+  .seg button { flex:1; padding:11px; border:1px solid var(--line); border-radius:10px; background:#fff; font-size:15px; font-weight:600; color:var(--muted); }
+  .seg button.on { border-color:var(--red); color:var(--red); background:#fdecef; }
+  .row { display:flex; gap:10px; } .row > div { flex:1; }
+  .primary { width:100%; margin-top:16px; padding:14px; border:0; border-radius:12px; background:var(--red); color:#fff; font-size:16px; font-weight:700; }
+  .primary:disabled { opacity:.6; }
+  .link { background:none; border:0; color:var(--red); font-size:14px; font-weight:600; padding:10px 0 0; width:100%; text-align:center; }
+  .small { padding:7px 11px; border:1px solid var(--line); background:#fff; border-radius:8px; font-size:13px; margin:0 6px 6px 0; }
+  .small.danger { color:var(--bad); }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:3px 8px; border-radius:20px; text-transform:uppercase; margin-right:4px; }
+  .tag.booking { background:#e3f0ff; color:#0b5cad; } .tag.announcement { background:#fff1d6; color:#9a5b00; }
+  .tag.admin { background:#efe6ff; color:#5b2ea6; } .tag.staff { background:#eee; color:#555; }
+  .tag.active { background:#e5f6ec; color:var(--ok); } .tag.pending { background:#fff1d6; color:#9a5b00; } .tag.disabled { background:#fdeaea; color:var(--bad); }
+  .sms { font-size:12px; margin-top:8px; color:var(--muted); }
+  .sms .sent { color:var(--ok); } .sms .failed { color:var(--bad); } .sms .simulated { color:#9a5b00; }
+  .msg { padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:14px; }
+  .msg.ok { background:#e5f6ec; color:var(--ok); } .msg.err { background:#fdeaea; color:var(--bad); }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+  .name { font-weight:700; font-size:16px; margin-top:6px; } .when { font-size:14px; margin-top:4px; }
+  .center { max-width:380px; margin:8vh auto 0; }
+  .empty { text-align:center; color:var(--muted); padding:30px 0; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN / ACTIVATE -->
+<div id="login" class="hidden">
+  <header><h1>📻 Lilmiklin FM</h1></header>
+  <main class="center">
+    <div class="card" id="loginCard">
+      <h2>Staff login</h2>
+      <div class="hint">Log in with your phone number and password.</div>
+      <div id="loginErr"></div>
+      <label for="lphone">Phone number</label>
+      <input id="lphone" type="tel" inputmode="tel" autocomplete="username" placeholder="0244123456">
+      <label for="lpw">Password</label>
+      <input id="lpw" type="password" autocomplete="current-password">
+      <button class="primary" id="loginBtn">Log in</button>
+      <button class="link" id="toActivate">First time? Activate account</button>
+    </div>
+    <div class="card hidden" id="activateCard">
+      <h2>Activate account</h2>
+      <div class="hint">Enter the 6-digit code sent to you by SMS, then choose your own password.</div>
+      <div id="actErr"></div>
+      <label for="aphone">Phone number</label>
+      <input id="aphone" type="tel" inputmode="tel" placeholder="0244123456">
+      <label for="acode">Activation code</label>
+      <input id="acode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+      <label for="apw">Choose a password</label>
+      <input id="apw" type="password" autocomplete="new-password">
+      <div class="hint">At least 6 characters.</div>
+      <label for="apw2">Repeat password</label>
+      <input id="apw2" type="password" autocomplete="new-password">
+      <button class="primary" id="activateBtn">Activate &amp; log in</button>
+      <button class="link" id="toLogin">Back to login</button>
+    </div>
+  </main>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header>
+    <div><h1>📻 Lilmiklin FM</h1><div class="who" id="who"></div></div>
+    <div><button id="acctBtn">🔑 Password</button><button id="logout">Log out</button></div>
+  </header>
+  <main>
+    <nav id="nav"></nav>
+
+    <section id="tab-new">
+      <div id="newMsg"></div>
+      <div class="card">
+        <div class="seg" id="typeSeg">
+          <button data-type="booking" class="on">📅 Booking</button>
+          <button data-type="announcement">📢 Announcement</button>
+        </div>
+        <label for="name">Client name</label>
+        <input id="name" autocomplete="off">
+        <label for="phone">Client phone number</label>
+        <input id="phone" type="tel" inputmode="tel" placeholder="0244123456">
+        <div class="row" id="dtRow">
+          <div><label for="date">Date</label><input id="date" type="date"></div>
+          <div><label for="time">Time</label><input id="time" type="time"></div>
+        </div>
+        <label for="details">Details</label>
+        <textarea id="details" placeholder="e.g. Radio advert, 30 seconds"></textarea>
+        <button class="primary" id="saveBtn">Save &amp; send SMS</button>
+        <div class="hint">A welcome SMS and a confirmation SMS are sent automatically.</div>
+      </div>
+    </section>
+
+    <section id="tab-list" class="hidden">
+      <input id="search" placeholder="Search name, phone or details…" style="margin-bottom:12px">
+      <div id="listMsg"></div>
+      <div id="list"></div>
+    </section>
+
+    <section id="tab-tpl" class="hidden">
+      <div id="tplMsg"></div>
+      <div class="card">
+        <div class="hint" style="margin:0 0 4px">You can use: {name} {date} {time} {details}</div>
+        <label for="t-welcome">Welcome SMS</label><textarea id="t-welcome"></textarea>
+        <label for="t-booking">Booking SMS</label><textarea id="t-booking"></textarea>
+        <label for="t-announcement">Announcement SMS</label><textarea id="t-announcement"></textarea>
+        <button class="primary" id="tplSave">Save messages</button>
+      </div>
+    </section>
+
+    <section id="tab-staff" class="hidden">
+      <div id="staffMsg"></div>
+      <div class="card">
+        <h2>Add staff member</h2>
+        <div class="hint">They receive an activation code by SMS and choose their own password.</div>
+        <label for="sname">Name</label>
+        <input id="sname" autocomplete="off">
+        <label for="sphone">Phone number</label>
+        <input id="sphone" type="tel" inputmode="tel" placeholder="0244123456">
+        <label for="srole">Role</label>
+        <select id="srole">
+          <option value="staff">Staff (can add, edit and resend)</option>
+          <option value="admin">Admin (can also delete, edit messages, manage staff)</option>
+        </select>
+        <button class="primary" id="sAdd">Create &amp; send activation code</button>
+      </div>
+      <div id="staffList"></div>
+      <div class="card">
+        <h2>Backup &amp; restore</h2>
+        <div class="hint">Download a copy of all bookings, clients and staff accounts. Keep the file private: it contains staff login data.</div>
+        <button class="primary" id="bkDownload">Download backup</button>
+        <label for="bkFile">Restore from a backup file</label>
+        <input id="bkFile" type="file" accept=".json,application/json">
+        <button class="primary" id="bkRestore" style="background:#444">Restore backup</button>
+        <div class="hint">Restoring replaces everything currently in the app and logs everyone out.</div>
+      </div>
+    </section>
+
+    <section id="tab-acct" class="hidden">
+      <div id="acctMsg"></div>
+      <div class="card">
+        <h2>Change my password</h2>
+        <label for="cpw">Current password</label>
+        <input id="cpw" type="password" autocomplete="current-password">
+        <label for="npw">New password</label>
+        <input id="npw" type="password" autocomplete="new-password">
+        <label for="npw2">Repeat new password</label>
+        <input id="npw2" type="password" autocomplete="new-password">
+        <button class="primary" id="pwSave">Change password</button>
+        <div class="hint">Forgot your password? Ask the admin to send you a new activation code.</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+let token = localStorage.getItem('token') || '';
+let me = null, type = 'booking', records = [], users = [];
+
+async function api(path, method = 'GET', body) {
+  const res = await fetch('/api' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !['/login', '/activate'].includes(path)) { showLogin(); throw new Error('Please log in again'); }
+  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+function flash(sel, text, ok = true, ms = 7000) {
+  const el = $(sel); el.innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}"></div>`; el.firstChild.textContent = text;
+  clearTimeout(el._t); el._t = setTimeout(() => (el.innerHTML = ''), ms);
+}
+const smsNote = (sms, who) => sms.status === 'failed' ? `SMS failed: ${sms.error}. Tap "Resend code".` : sms.status === 'simulated' ? 'SMS simulated (no API key set yet).' : `Activation code sent by SMS to ${who}.`;
+
+// ---------- login / activate ----------
+function showLogin() {
+  token = ''; me = null; localStorage.removeItem('token');
+  $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+  $('#loginCard').classList.remove('hidden'); $('#activateCard').classList.add('hidden');
+}
+function enter(data) { token = data.token; localStorage.setItem('token', token); showApp(); }
+$('#toActivate').onclick = () => { $('#loginCard').classList.add('hidden'); $('#activateCard').classList.remove('hidden'); $('#aphone').value = $('#lphone').value; };
+$('#toLogin').onclick = () => { $('#activateCard').classList.add('hidden'); $('#loginCard').classList.remove('hidden'); };
+$('#loginBtn').onclick = async () => {
+  try { const d = await api('/login', 'POST', { phone: $('#lphone').value, password: $('#lpw').value }); $('#lpw').value = ''; $('#loginErr').innerHTML = ''; enter(d); }
+  catch (e) { flash('#loginErr', e.message, false); }
+};
+$('#lpw').addEventListener('keydown', (e) => e.key === 'Enter' && $('#loginBtn').click());
+$('#activateBtn').onclick = async () => {
+  if ($('#apw').value !== $('#apw2').value) return flash('#actErr', 'The two passwords do not match', false);
+  try {
+    const d = await api('/activate', 'POST', { phone: $('#aphone').value, code: $('#acode').value, password: $('#apw').value });
+    ['acode', 'apw', 'apw2'].forEach((i) => ($('#' + i).value = '')); $('#actErr').innerHTML = ''; enter(d);
+  } catch (e) { flash('#actErr', e.message, false); }
+};
+$('#logout').onclick = async () => { try { await api('/logout', 'POST'); } catch {} showLogin(); };
+
+// ---------- shell & tabs ----------
+async function showApp() {
+  try { me = await api('/me'); } catch { return showLogin(); }
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#who').textContent = `${me.name} · ${me.role}`;
+  const tabs = [['new', 'New client'], ['list', 'Records']];
+  if (me.role === 'admin') tabs.push(['tpl', 'Messages'], ['staff', 'Staff']);
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('');
+  $('#nav').onclick = (e) => { const b = e.target.closest('button[data-tab]'); if (b) openTab(b.dataset.tab); };
+  openTab('new');
+  loadRecords();
+  if (me.role === 'admin') { loadTemplates(); loadUsers(); }
+}
+function openTab(t) {
+  document.querySelectorAll('#nav button').forEach((x) => x.classList.toggle('on', x.dataset.tab === t));
+  ['new', 'list', 'tpl', 'staff', 'acct'].forEach((k) => $('#tab-' + k).classList.toggle('hidden', k !== t));
+  if (t === 'list') loadRecords();
+  if (t === 'staff') loadUsers();
+}
+$('#acctBtn').onclick = () => openTab('acct');
+
+// ---------- new client ----------
+document.querySelectorAll('#typeSeg button').forEach((b) => (b.onclick = () => {
+  type = b.dataset.type;
+  document.querySelectorAll('#typeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#dtRow').classList.toggle('hidden', type !== 'booking');
+  $('#details').placeholder = type === 'booking' ? 'e.g. Radio advert, 30 seconds' : 'e.g. Funeral announcement for Mr. Mensah, Saturday 10am';
+}));
+$('#saveBtn').onclick = async () => {
+  const btn = $('#saveBtn'); btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await api('/records', 'POST', { type, name: $('#name').value, phone: $('#phone').value, date: $('#date').value, time: $('#time').value, details: $('#details').value });
+    const failed = r.sms.filter((s) => s.status === 'failed');
+    if (failed.length) flash('#newMsg', 'Saved, but an SMS failed: ' + failed[0].error + '. Use Resend in Records.', false);
+    else if (r.sms.some((s) => s.status === 'simulated')) flash('#newMsg', 'Saved. SMS simulated (no API key set yet).');
+    else flash('#newMsg', 'Saved and SMS sent to ' + r.name + '.');
+    ['name', 'phone', 'date', 'time', 'details'].forEach((id) => ($('#' + id).value = ''));
+    loadRecords();
+  } catch (e) { flash('#newMsg', e.message, false); }
+  btn.disabled = false; btn.textContent = 'Save & send SMS';
+};
+
+// ---------- records ----------
+async function loadRecords() { try { records = await api('/records'); renderList(); } catch {} }
+function renderList() {
+  const q = $('#search').value.toLowerCase().trim();
+  const rows = records.filter((r) => !q || [r.name, r.phone, r.details, r.date, r.createdBy].join(' ').toLowerCase().includes(q));
+  if (!rows.length) { $('#list').innerHTML = '<div class="empty">No records yet.</div>'; return; }
+  $('#list').innerHTML = rows.map((r) => `
+    <div class="card">
+      <span class="tag ${r.type}">${r.type}</span>
+      <div class="name">${esc(r.name)}</div>
+      <div class="when">📞 ${esc(r.phone)}${r.type === 'booking' ? ` &nbsp; 📅 ${esc(r.date)} ${esc(r.time)}` : ''}</div>
+      ${r.details ? `<div class="when" style="color:var(--muted)">${esc(r.details)}</div>` : ''}
+      <div class="hint">Added by ${esc(r.createdBy || 'unknown')} · ${esc(new Date(r.createdAt).toLocaleString())}</div>
+      <div class="sms">${r.sms.map((s) => `<span class="${s.status}">${s.kind}: ${s.status}</span>`).join(' · ')}</div>
+      <div style="margin-top:10px">
+        <button class="small" data-act="resend" data-id="${r.id}">Resend SMS</button>
+        <button class="small" data-act="edit" data-id="${r.id}">Edit</button>
+        ${me.role === 'admin' ? `<button class="small danger" data-act="del" data-id="${r.id}">Delete</button>` : ''}
+      </div>
+    </div>`).join('');
+}
+$('#search').oninput = renderList;
+$('#list').onclick = async (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const r = records.find((x) => x.id === b.dataset.id);
+  try {
+    if (b.dataset.act === 'resend') { await api(`/records/${r.id}/resend`, 'POST'); flash('#listMsg', 'SMS resent.'); }
+    if (b.dataset.act === 'del' && confirm(`Delete ${r.name}?`)) await api(`/records/${r.id}`, 'DELETE');
+    if (b.dataset.act === 'edit') {
+      const phone = prompt('Phone number', r.phone); if (phone === null) return;
+      const body = { phone };
+      if (r.type === 'booking') {
+        const date = prompt('Date (YYYY-MM-DD)', r.date); if (date === null) return;
+        const time = prompt('Time (HH:MM)', r.time); if (time === null) return;
+        Object.assign(body, { date, time });
+      }
+      body.resend = confirm('Send the updated confirmation SMS to the client?');
+      await api(`/records/${r.id}`, 'PUT', body); flash('#listMsg', 'Updated.');
+    }
+    loadRecords();
+  } catch (err) { flash('#listMsg', err.message, false); }
+};
+
+// ---------- message templates (admin) ----------
+async function loadTemplates() { try { const t = await api('/templates'); for (const k in t) $('#t-' + k).value = t[k]; } catch {} }
+$('#tplSave').onclick = async () => {
+  try { await api('/templates', 'PUT', { welcome: $('#t-welcome').value, booking: $('#t-booking').value, announcement: $('#t-announcement').value }); flash('#tplMsg', 'Messages saved.'); }
+  catch (e) { flash('#tplMsg', e.message, false); }
+};
+
+// ---------- staff (admin) ----------
+async function loadUsers() { try { users = await api('/users'); renderUsers(); } catch {} }
+const STATUS = { active: 'Active', pending: 'Waiting for activation', disabled: 'Disabled' };
+function renderUsers() {
+  $('#staffList').innerHTML = users.map((u) => {
+    const self = u.id === me.id;
+    return `<div class="card">
+      <span class="tag ${u.role}">${u.role}</span><span class="tag ${u.status}">${STATUS[u.status]}</span>
+      <div class="name">${esc(u.name)}${self ? ' (you)' : ''}</div>
+      <div class="when">📞 ${esc(u.phone)}</div>
+      <div class="hint">${u.lastLogin ? 'Last login ' + esc(new Date(u.lastLogin).toLocaleString()) : 'Never logged in'}</div>
+      ${self ? '' : `<div style="margin-top:10px">
+        ${u.status === 'disabled' ? '' : `<button class="small" data-uact="code" data-id="${u.id}">${u.status === 'pending' ? 'Resend code' : 'Reset password'}</button>`}
+        <button class="small" data-uact="toggle" data-id="${u.id}">${u.status === 'disabled' ? 'Enable' : 'Disable'}</button>
+        <button class="small danger" data-uact="del" data-id="${u.id}">Remove</button>
+      </div>`}
+    </div>`;
+  }).join('');
+}
+$('#sAdd').onclick = async () => {
+  try {
+    const r = await api('/users', 'POST', { name: $('#sname').value, phone: $('#sphone').value, role: $('#srole').value });
+    flash('#staffMsg', `${r.user.name} added. ` + smsNote(r.sms, r.user.phone), r.sms.status !== 'failed');
+    $('#sname').value = ''; $('#sphone').value = ''; loadUsers();
+  } catch (e) { flash('#staffMsg', e.message, false); }
+};
+$('#staffList').onclick = async (e) => {
+  const b = e.target.closest('button[data-uact]'); if (!b) return;
+  const u = users.find((x) => x.id === b.dataset.id);
+  try {
+    if (b.dataset.uact === 'code') {
+      const msg = u.status === 'pending' ? `Send ${u.name} a new activation code?` : `Reset password for ${u.name}? They will be logged out and get a new activation code by SMS.`;
+      if (!confirm(msg)) return;
+      const r = await api(`/users/${u.id}/code`, 'POST'); flash('#staffMsg', smsNote(r.sms, u.phone), r.sms.status !== 'failed');
+    }
+    if (b.dataset.uact === 'toggle') { await api(`/users/${u.id}`, 'PUT', { active: u.status === 'disabled' }); flash('#staffMsg', u.status === 'disabled' ? `${u.name} enabled.` : `${u.name} disabled and logged out.`); }
+    if (b.dataset.uact === 'del' && confirm(`Remove ${u.name}? Their past records are kept.`)) { await api(`/users/${u.id}`, 'DELETE'); flash('#staffMsg', `${u.name} removed.`); }
+    loadUsers();
+  } catch (err) { flash('#staffMsg', err.message, false); }
+};
+
+// ---------- backup & restore (admin) ----------
+$('#bkDownload').onclick = async () => {
+  try {
+    const res = await fetch('/api/backup', { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not download the backup');
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'lilmiklin-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    flash('#staffMsg', 'Backup downloaded. Keep it somewhere safe and private.');
+  } catch (e) { flash('#staffMsg', e.message, false); }
+};
+$('#bkRestore').onclick = async () => {
+  const f = $('#bkFile').files[0];
+  if (!f) return flash('#staffMsg', 'Choose a backup file first', false);
+  if (!confirm('Restore this backup? It replaces ALL current bookings, clients and staff accounts, and everyone is logged out.')) return;
+  try {
+    const body = JSON.parse(await f.text());
+    await api('/restore', 'POST', body);
+    alert('Backup restored. Please log in again.');
+    showLogin();
+  } catch (e) { flash('#staffMsg', e instanceof SyntaxError ? 'That is not a valid backup file' : e.message, false); }
+};
+
+// ---------- my account ----------
+$('#pwSave').onclick = async () => {
+  if ($('#npw').value !== $('#npw2').value) return flash('#acctMsg', 'The two new passwords do not match', false);
+  try {
+    await api('/password', 'POST', { current: $('#cpw').value, password: $('#npw').value });
+    ['cpw', 'npw', 'npw2'].forEach((i) => ($('#' + i).value = '')); flash('#acctMsg', 'Password changed.');
+  } catch (e) { flash('#acctMsg', e.message, false); }
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+token ? showApp() : showLogin();
+</script>
+</body>
+</html>
