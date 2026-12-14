@@ -381,7 +381,61 @@ async function api(req, res, p, m) {
     await save();
     return json(res, 200, { token: newSession(u), user: publicUser(u) });
   }
+// ----- public: request a fresh activation code -----
+if (p === '/activation-code' && m === 'POST') {
+  const b = await readBody(req);
+  const phone = normPhone(b.phone);
+  const key = ip + '|' + phone;
+  const now = Date.now();
 
+  if (!validPhone(phone)) {
+    return json(res, 400, { error: 'Enter a valid phone number.' });
+  }
+
+  const u = findByPhone(phone);
+
+  if (!u || !u.active || u.hash) {
+    return json(res, 400, {
+      error: 'This account cannot be activated. Contact the administrator.'
+    });
+  }
+
+  let request = activationRequests.get(key);
+
+  if (!request || now - request.first >= ACTIVATION_WINDOW) {
+    request = { first: now, count: 0, last: 0 };
+  }
+
+  if (request.count >= ACTIVATION_MAX_REQUESTS) {
+    return json(res, 429, {
+      error: 'Too many activation requests. Try again later.'
+    });
+  }
+
+  if (now - request.last < ACTIVATION_COOLDOWN) {
+    return json(res, 429, {
+      error: 'Please wait one minute before requesting another code.'
+    });
+  }
+
+  request.count++;
+  request.last = now;
+  activationRequests.set(key, request);
+
+  const sms = await issueCode(u);
+
+  if (sms.status !== 'sent') {
+    return json(res, 503, {
+      error: 'The activation SMS could not be sent. Please contact the administrator.',
+      smsStatus: sms.status
+    });
+  }
+
+  return json(res, 200, {
+    ok: true,
+    message: 'A new activation code has been sent.'
+  });
+}
   // ----- public: activate account with SMS code -----
   if (p === '/api/activate' && m === 'POST') {
     const b = await readBody(req);
