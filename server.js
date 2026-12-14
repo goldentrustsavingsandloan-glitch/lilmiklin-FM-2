@@ -193,6 +193,10 @@ function authUser(req) {
 }
 
 const fails = new Map();
+const activationRequests = new Map();
+const ACTIVATION_COOLDOWN = 60 * 1000;
+const ACTIVATION_MAX_REQUESTS = 5;
+const ACTIVATION_WINDOW = 60 * 60 * 1000;
 const WINDOW = 15 * 60 * 1000;
 const limited = (k) => {
   const f = fails.get(k);
