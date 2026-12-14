@@ -386,7 +386,7 @@ async function api(req, res, p, m) {
     return json(res, 200, { token: newSession(u), user: publicUser(u) });
   }
 // ----- public: request a fresh activation code -----
-if (p === '/activation-code' && m === 'POST') {
+if (p === '/api/activation-code' && m === 'POST') {
   const b = await readBody(req);
   const phone = normPhone(b.phone);
   const key = ip + '|' + phone;
