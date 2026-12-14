@@ -444,7 +444,55 @@ async function api(req, res, p, m) {
   return json(res, 404, { error: 'Not found' });
 }
 
-ensureAdmin().catch((e) => console.error('Could not set up the owner account:', e));
+
+async function startServer() {
+  await initializeStorage();
+  console.log('Neon database connected successfully.');
+
+  await ensureAdmin();
+
+  http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://x');
+
+      if (url.pathname.startsWith('/api/')) {
+        return await api(req, res, url.pathname, req.method);
+      }
+
+      const name = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\//, '');
+      const full = path.join(STATIC_DIR, name);
+
+      if (!STATIC_FILES.has(name) || !fs.existsSync(full)) {
+        res.writeHead(404);
+        return res.end('Not found');
+      }
+
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(full)] || 'application/octet-stream'
+      });
+
+      fs.createReadStream(full).pipe(res);
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) {
+        json(res, 500, { error: 'Server error' });
+      } else {
+        res.end();
+      }
+    }
+  }).listen(PORT, () => {
+    console.log(`Lilmiklin FM app running on port ${PORT}`);
+    if (!MNOTIFY_API_KEY) {
+      console.log('SMS are simulated because MNOTIFY_API_KEY is missing.');
+    }
+  });
+}
+
+startServer().catch((error) => {
+  console.error('Application startup failed:', error);
+  process.exit(1);
+});
+
 
 http.createServer(async (req, res) => {
   try {
