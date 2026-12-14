@@ -494,8 +494,6 @@ startServer().catch((error) => {
 });
 
 
-http.createServer(async (req, res) => {
-  try {
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url.pathname, req.method);
     const name = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\//, '');
