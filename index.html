@@ -69,12 +69,28 @@
       <button class="link" id="toActivate">First time? Activate account</button>
     </div>
     <div class="card hidden" id="activateCard">
-      <h2>Activate account</h2>
-      <div class="hint">Enter the 6-digit code sent to you by SMS, then choose your own password.</div>
-      <div id="actErr"></div>
-      <label for="lphone">Phone number</label>
-<input id="lphone" type="tel" inputmode="tel" autocomplete="username" placeholder="0244123456">
-<label for="lpw">Password</label>
+  <h2>Activate account</h2>
+  <div class="hint">Enter the 6-digit code sent to you by SMS, then choose your own password.</div>
+  <div id="actErr"></div>
+
+  <label for="aphone">Phone number</label>
+  <input id="aphone" type="tel" inputmode="tel" placeholder="0244123456">
+
+  <button class="primary" id="sendCodeBtn" type="button">Send activation code</button>
+
+  <label for="acode">Activation code</label>
+  <input id="acode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+
+  <label for="apw">Choose a password</label>
+  <input id="apw" type="password" autocomplete="new-password">
+  <div class="hint">At least 6 characters.</div>
+
+  <label for="apw2">Repeat password</label>
+  <input id="apw2" type="password" autocomplete="new-password">
+
+  <button class="primary" id="activateBtn">Activate &amp; log in</button>
+  <button class="link" id="toLogin">Back to login</button>
+</div>
 <input id="lpw" type="password" autocomplete="current-password">
       <button class="primary" id="activateBtn">Activate &amp; log in</button>
       <button class="link" id="toLogin">Back to login</button>
