@@ -49,6 +49,11 @@ try {
 const pool = new Pool({
   connectionString: dbUrl,
   ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 10000,
+});
+
+pool.on('error', (err) => {
+  console.error('DATABASE POOL ERROR:', err.message);
 });
 
 let db = {
