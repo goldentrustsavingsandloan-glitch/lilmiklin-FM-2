@@ -37,8 +37,17 @@ if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is missing. Add it in Render Environment.');
 }
 
+const dbUrl = process.env.DATABASE_URL;
+
+try {
+  const dbHost = new URL(dbUrl).hostname;
+  console.log('DATABASE HOST:', dbHost);
+} catch {
+  console.error('DATABASE_URL is not a valid URL');
+}
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: dbUrl,
   ssl: { rejectUnauthorized: false },
 });
 
