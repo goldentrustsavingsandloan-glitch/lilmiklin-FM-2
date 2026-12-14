@@ -28,17 +28,75 @@ const DEFAULT_TEMPLATES = {
   announcement: 'Hello {name}, we have received your announcement request. Lilmiklin FM will contact you soon. Details: {details}',
 };
 
-// ---------- storage ----------
-let db;
-try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; }
-db.records = db.records || [];
-db.users = db.users || [];
-db.templates = Object.assign({}, DEFAULT_TEMPLATES, db.templates || {});
-function save() {
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DATA_FILE);
+// ---------- Neon PostgreSQL storage ----------
+const { Pool } = require('pg');
+
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing. Add it in Render Environment.');
 }
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+let db = {
+  records: [],
+  users: [],
+  templates: { ...DEFAULT_TEMPLATES }
+};
+
+let saveQueue = Promise.resolve();
+
+async function initializeStorage() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_state (
+      id INTEGER PRIMARY KEY,
+      data JSONB NOT NULL
+    )
+  `);
+
+  const result = await pool.query(
+    'SELECT data FROM app_state WHERE id = 1'
+  );
+
+  if (result.rows.length > 0) {
+    db = result.rows[0].data;
+  } else {
+    await pool.query(
+      'INSERT INTO app_state (id, data) VALUES (1, $1)',
+      [JSON.stringify(db)]
+    );
+  }
+
+  db.records = db.records || [];
+  db.users = db.users || [];
+  db.templates = Object.assign(
+    {},
+    DEFAULT_TEMPLATES,
+    db.templates || {}
+  );
+}
+
+function save() {
+  const snapshot = JSON.stringify(db);
+
+  saveQueue = saveQueue.then(() =>
+    pool.query(
+      `INSERT INTO app_state (id, data)
+       VALUES (1, $1)
+       ON CONFLICT (id)
+       DO UPDATE SET data = EXCLUDED.data`,
+      [snapshot]
+    )
+  ).catch((error) => {
+    console.error('Database save failed:', error);
+  });
+
+  return saveQueue;
+}
+
+
 
 // ---------- helpers ----------
 function normPhone(p) {
