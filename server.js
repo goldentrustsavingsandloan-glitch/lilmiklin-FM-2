@@ -1,5 +1,5 @@
-
 // Lilmiklin FM - SMS OTP login + Neon PostgreSQL
+// Features: bookings with status & payments, reminders, bulk SMS, activity log, mNotify balance
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -14,6 +14,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const MNOTIFY_API_KEY = process.env.MNOTIFY_API_KEY || '';
 const SENDER = (process.env.MNOTIFY_SENDER || 'LilmiklinFM').slice(0, 11);
 const SMS_API_URL = process.env.SMS_API_URL || 'https://api.mnotify.com/api/sms/quick';
+const REMINDERS_ON = (process.env.REMINDERS || 'on').toLowerCase() !== 'off';
 
 const STATIC_DIR = fs.existsSync(path.join(__dirname, 'public', 'index.html'))
   ? path.join(__dirname, 'public')
@@ -28,11 +29,15 @@ const WINDOW = 15 * 60 * 1000;
 const REQUEST_COOLDOWN = 60 * 1000;
 const REQUEST_WINDOW = 60 * 60 * 1000;
 const MAX_REQUESTS = 5;
+const STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
+const MAX_LOGS = 500;
 
 const DEFAULT_TEMPLATES = {
   welcome: 'Welcome to Lilmiklin FM, {name}! Thank you for choosing us.',
   booking: 'Hello {name}, your booking with Lilmiklin FM is confirmed for {date} at {time}. Details: {details}',
   announcement: 'Hello {name}, we have received your announcement request. Lilmiklin FM will contact you soon. Details: {details}',
+  reminder: 'Hello {name}, a reminder from Lilmiklin FM about your booking on {date} at {time}. Details: {details}',
+  cancel: 'Hello {name}, your Lilmiklin FM booking for {date} at {time} has been cancelled. Please contact us to rebook.',
 };
 
 if (!process.env.DATABASE_URL) {
@@ -50,10 +55,30 @@ pool.on('error', err => console.error('DATABASE ERROR:', err.message));
 let db = {
   records: [],
   users: [],
+  logs: [],
   templates: { ...DEFAULT_TEMPLATES },
 };
 
 let saveQueue = Promise.resolve();
+
+const money = v => Math.round(Math.max(0, Number(v) || 0) * 100) / 100;
+
+function normRecord(r) {
+  if (!Array.isArray(r.sms)) r.sms = [];
+  r.price = money(r.price);
+  r.paid = money(r.paid);
+  if (r.type === 'announcement') {
+    r.status = 'completed';
+  } else if (!STATUSES.includes(r.status)) {
+    r.status = 'confirmed';
+  }
+  if (r.reminderSent === undefined) r.reminderSent = false;
+}
+
+function addLog(user, text) {
+  db.logs.unshift({ at: new Date().toISOString(), by: user ? user.name : 'System', text });
+  if (db.logs.length > MAX_LOGS) db.logs.length = MAX_LOGS;
+}
 
 async function initializeStorage() {
   await pool.query(`
@@ -76,7 +101,10 @@ async function initializeStorage() {
 
   db.records = Array.isArray(db.records) ? db.records : [];
   db.users = Array.isArray(db.users) ? db.users : [];
+  db.logs = Array.isArray(db.logs) ? db.logs : [];
   db.templates = Object.assign({}, DEFAULT_TEMPLATES, db.templates || {});
+
+  for (const r of db.records) normRecord(r);
 
   // Keep older account records compatible with this version.
   for (const u of db.users) {
@@ -96,7 +124,7 @@ function save() {
        DO UPDATE SET data = EXCLUDED.data`,
       [snapshot]
     )
-  );
+  ).catch(err => console.error('SAVE ERROR:', err.message));
   return saveQueue;
 }
 
@@ -167,6 +195,9 @@ function makeUser(name, phone, role) {
     lastLogin: null,
   };
 }
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const tomorrowStr = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
 // ---------- Sessions ----------
 
@@ -273,6 +304,38 @@ async function sendSms(phone, message, isOtp = false) {
   }
 }
 
+// Reads the remaining SMS credits from mNotify.
+async function getSmsBalance() {
+  if (!MNOTIFY_API_KEY) return { error: 'MNOTIFY_API_KEY is not set in Render.' };
+
+  const urls = [
+    'https://api.mnotify.com/api/balance/sms',
+    'https://api.mnotify.com/api/account/balance',
+  ];
+  let lastError = 'Could not read the balance from mNotify.';
+
+  for (const base of urls) {
+    try {
+      const response = await fetch(`${base}?key=${encodeURIComponent(MNOTIFY_API_KEY)}`);
+      const body = await response.json().catch(() => ({}));
+      const raw = body.balance ?? body.sms_balance ?? (body.data && body.data.balance);
+      const n = Number(raw);
+
+      if (response.ok && body.status !== 'error' && raw !== undefined && Number.isFinite(n)) {
+        const bonus = Number(body.bonus ?? (body.data && body.data.bonus) ?? 0);
+        return { balance: n, bonus: Number.isFinite(bonus) ? bonus : 0, checkedAt: new Date().toISOString() };
+      }
+
+      lastError = body.message || `mNotify returned HTTP ${response.status}`;
+    } catch (error) {
+      lastError = 'Could not connect to mNotify.';
+    }
+  }
+
+  console.error('mNotify balance error:', lastError);
+  return { error: lastError };
+}
+
 async function issueCode(u) {
   const code = String(crypto.randomInt(100000, 1000000));
 
@@ -351,20 +414,107 @@ const json = (res, code, data) => {
   res.end(JSON.stringify(data));
 };
 
-const fill = (template, record) =>
-  template.replace(/\{(\w+)\}/g, (_, key) => String(record[key] ?? ''));
+const fill = (template, values) =>
+  String(template || '').replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
 
 async function sendFor(record, kinds) {
   for (const kind of kinds) {
-    const result = await sendSms(
-      record.phone,
-      fill(db.templates[kind], record)
-    );
+    const values = Object.assign({}, record, {
+      balance: Math.max(0, money(record.price) - money(record.paid)),
+    });
+    const result = await sendSms(record.phone, fill(db.templates[kind], values));
     record.sms.push({
       kind,
       ...result,
       at: new Date().toISOString(),
     });
+  }
+  if (record.sms.length > 30) record.sms = record.sms.slice(-30);
+}
+
+// ---------- Bulk SMS ----------
+
+let bulkRunning = false;
+
+function bulkRecipients(audience) {
+  const map = new Map();
+  const today = todayStr();
+
+  for (const r of db.records) {
+    if (!validPhone(r.phone)) continue;
+
+    if (audience === 'upcoming') {
+      const live = r.type === 'booking' && r.status !== 'cancelled' && r.status !== 'completed';
+      if (!live || !r.date || r.date < today) continue;
+    }
+
+    if (!map.has(r.phone)) map.set(r.phone, { phone: r.phone, name: r.name });
+  }
+
+  return [...map.values()];
+}
+
+async function runBulk(recipients, message, by) {
+  bulkRunning = true;
+  let sent = 0;
+  let failed = 0;
+  let index = 0;
+
+  async function worker() {
+    while (index < recipients.length) {
+      const person = recipients[index++];
+      const result = await sendSms(person.phone, fill(message, { name: person.name, phone: person.phone }));
+      if (result.status === 'sent') sent++; else failed++;
+    }
+  }
+
+  try {
+    await Promise.all(Array.from({ length: 5 }, worker));
+  } finally {
+    bulkRunning = false;
+    addLog(null, `Bulk SMS by ${by} finished: ${sent} sent, ${failed} failed.`);
+    await save();
+  }
+}
+
+// ---------- Reminders ----------
+
+let remindersRunning = false;
+
+async function runReminders() {
+  if (!REMINDERS_ON || remindersRunning) return;
+
+  const now = new Date();
+  const hour = now.getUTCHours(); // Ghana is on UTC all year.
+  if (hour < 8 || hour >= 20) return; // Only text people in the daytime.
+
+  remindersRunning = true;
+
+  try {
+    const today = todayStr();
+    const tomorrow = tomorrowStr();
+    const nowHm = now.toISOString().slice(11, 16);
+    let changed = false;
+
+    for (const r of db.records) {
+      if (r.type !== 'booking' || r.reminderSent || !r.date) continue;
+      if (r.status === 'cancelled' || r.status === 'completed') continue;
+
+      const dueTomorrow = r.date === tomorrow;
+      const dueToday = r.date === today && (!r.time || r.time > nowHm);
+      if (!dueTomorrow && !dueToday) continue;
+
+      await sendFor(r, ['reminder']);
+      r.reminderSent = true;
+      addLog(null, `Reminder SMS sent to ${r.name} for ${r.date}.`);
+      changed = true;
+    }
+
+    if (changed) await save();
+  } catch (error) {
+    console.error('Reminder error:', error.message);
+  } finally {
+    remindersRunning = false;
   }
 }
 
@@ -375,6 +525,11 @@ async function api(req, res, p, m) {
     (req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
     req.socket.remoteAddress ||
     'ip';
+
+  // Simple health check (useful for uptime monitors).
+  if (p === '/api/health' && m === 'GET') {
+    return json(res, 200, { ok: true });
+  }
 
   // Request SMS login code.
   if (p === '/api/request-code' && m === 'POST') {
@@ -473,6 +628,7 @@ async function api(req, res, p, m) {
     u.act = null;
     u.verifiedAt = new Date().toISOString();
     u.lastLogin = new Date().toISOString();
+    addLog(u, 'Logged in.');
 
     await save();
 
@@ -527,12 +683,46 @@ async function api(req, res, p, m) {
     return json(res, 200, { ok: true });
   }
 
+  // SMS balance (admin only).
+  if (p === '/api/sms-balance' && m === 'GET') {
+    if (!needAdmin()) return;
+    return json(res, 200, await getSmsBalance());
+  }
+
+  // Activity log (admin only).
+  if (p === '/api/logs' && m === 'GET') {
+    if (!needAdmin()) return;
+    return json(res, 200, db.logs.slice(0, 300));
+  }
+
+  // Bulk SMS (admin only).
+  if (p === '/api/bulk' && m === 'POST') {
+    if (!needAdmin()) return;
+    const b = await readBody(req);
+    const message = String(b.message || '').trim();
+    const audience = b.audience === 'upcoming' ? 'upcoming' : 'all';
+
+    if (!message) return json(res, 400, { error: 'Type a message first.' });
+    if (message.length > 459) return json(res, 400, { error: 'Message is too long (max 459 characters).' });
+    if (bulkRunning) return json(res, 409, { error: 'A bulk SMS is still being sent. Wait a moment.' });
+
+    const recipients = bulkRecipients(audience);
+    if (!recipients.length) return json(res, 400, { error: 'No clients match this audience.' });
+    if (recipients.length > 1000) return json(res, 400, { error: 'Too many recipients (max 1000).' });
+
+    addLog(user, `Started bulk SMS to ${recipients.length} client(s) (${audience === 'upcoming' ? 'upcoming bookings' : 'all clients'}).`);
+    await save();
+
+    runBulk(recipients, message, user.name).catch(err => console.error('Bulk error:', err.message));
+    return json(res, 200, { queued: recipients.length });
+  }
+
   // Records.
   if (p === '/api/records' && m === 'GET') {
     const q = String(new URL(req.url, 'http://localhost').searchParams.get('q') || '').toLowerCase();
 
     const records = db.records.filter(r =>
-      !q || [r.name, r.phone, r.type, r.details, r.date]
+      !q || [r.name, r.phone, r.type, r.details, r.date, r.status]
         .some(v => String(v || '').toLowerCase().includes(q))
     );
 
@@ -547,14 +737,20 @@ async function api(req, res, p, m) {
       return json(res, 400, { error: 'Enter a name and valid Ghana phone number.' });
     }
 
+    const type = b.type === 'announcement' ? 'announcement' : 'booking';
+
     const r = {
       id: crypto.randomUUID(),
       name: String(b.name).trim(),
       phone,
-      type: b.type === 'announcement' ? 'announcement' : 'booking',
+      type,
       date: String(b.date || ''),
       time: String(b.time || ''),
       details: String(b.details || ''),
+      status: type === 'announcement' ? 'completed' : (STATUSES.includes(b.status) ? b.status : 'confirmed'),
+      price: money(b.price),
+      paid: money(b.paid),
+      reminderSent: false,
       createdAt: new Date().toISOString(),
       createdBy: user.name,
       sms: [],
@@ -567,6 +763,7 @@ async function api(req, res, p, m) {
 
     if (r.type === 'booking') await sendFor(r, ['booking']);
 
+    addLog(user, `Added ${r.type} for ${r.name}${r.date ? ' on ' + r.date : ''}.`);
     await save();
     return json(res, 201, r);
   }
@@ -578,6 +775,7 @@ async function api(req, res, p, m) {
     if (!r) return json(res, 404, { error: 'Record not found.' });
 
     const b = await readBody(req);
+    const before = { status: r.status, date: r.date, time: r.time };
 
     if (b.name !== undefined) r.name = String(b.name).trim();
 
@@ -590,13 +788,32 @@ async function api(req, res, p, m) {
     if (b.date !== undefined) r.date = String(b.date);
     if (b.time !== undefined) r.time = String(b.time);
     if (b.details !== undefined) r.details = String(b.details);
+    if (b.price !== undefined) r.price = money(b.price);
+    if (b.paid !== undefined) r.paid = money(b.paid);
+
+    if (r.type === 'booking' && b.status !== undefined && STATUSES.includes(b.status)) {
+      r.status = b.status;
+    }
+
+    // A new date or time means the client should get a fresh reminder.
+    if (r.date !== before.date || r.time !== before.time) r.reminderSent = false;
 
     r.updatedAt = new Date().toISOString();
     r.updatedBy = user.name;
 
+    const cancelled = r.status === 'cancelled' && before.status !== 'cancelled';
+
+    if (cancelled && b.notify) {
+      await sendFor(r, ['cancel']);
+    }
+
     if (b.resend) {
       await sendFor(r, [r.type === 'announcement' ? 'announcement' : 'booking']);
     }
+
+    addLog(user, cancelled
+      ? `Cancelled booking for ${r.name}.`
+      : `Edited ${r.type} for ${r.name}${r.status !== before.status ? ' (status: ' + r.status + ')' : ''}.`);
 
     await save();
     return json(res, 200, r);
@@ -607,7 +824,9 @@ async function api(req, res, p, m) {
     const index = db.records.findIndex(x => x.id === recordMatch[1]);
     if (index < 0) return json(res, 404, { error: 'Record not found.' });
 
+    const removed = db.records[index];
     db.records.splice(index, 1);
+    addLog(user, `Deleted ${removed.type} for ${removed.name}.`);
     await save();
     return json(res, 200, { ok: true });
   }
@@ -621,11 +840,12 @@ async function api(req, res, p, m) {
     const b = await readBody(req);
     const kind = String(b.kind || (r.type === 'announcement' ? 'announcement' : 'booking'));
 
-    if (!['welcome', 'booking', 'announcement'].includes(kind)) {
+    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel'].includes(kind)) {
       return json(res, 400, { error: 'Invalid SMS type.' });
     }
 
     await sendFor(r, [kind]);
+    addLog(user, `Resent ${kind} SMS to ${r.name}.`);
     await save();
     return json(res, 200, r);
   }
@@ -644,6 +864,7 @@ async function api(req, res, p, m) {
       if (typeof b[key] === 'string') db.templates[key] = b[key];
     }
 
+    addLog(user, 'Updated message templates.');
     await save();
     return json(res, 200, db.templates);
   }
@@ -675,6 +896,7 @@ async function api(req, res, p, m) {
 
     const u = makeUser(name, phone, role);
     db.users.push(u);
+    addLog(user, `Added ${role} account for ${name}.`);
     await save();
 
     const sms = await issueCode(u);
@@ -717,6 +939,7 @@ async function api(req, res, p, m) {
         u.act = null;
         killSessions(u.id);
       }
+      addLog(user, `${u.active ? 'Enabled' : 'Disabled'} account for ${u.name}.`);
     }
 
     await save();
@@ -732,8 +955,10 @@ async function api(req, res, p, m) {
     const index = db.users.findIndex(u => u.id === userMatch[1]);
     if (index < 0) return json(res, 404, { error: 'Staff account not found.' });
 
+    const removed = db.users[index];
     killSessions(userMatch[1]);
     db.users.splice(index, 1);
+    addLog(user, `Removed account for ${removed.name}.`);
     await save();
     return json(res, 200, { ok: true });
   }
@@ -759,8 +984,11 @@ async function api(req, res, p, m) {
     db = {
       users: b.users,
       records: b.records,
+      logs: Array.isArray(b.logs) ? b.logs : [],
       templates: Object.assign({}, DEFAULT_TEMPLATES, b.templates || {}),
     };
+
+    for (const r of db.records) normRecord(r);
 
     for (const u of db.users) {
       if (!u.salt) u.salt = crypto.randomBytes(16).toString('hex');
@@ -768,6 +996,7 @@ async function api(req, res, p, m) {
       if (u.active === undefined) u.active = true;
     }
 
+    addLog(null, `Backup restored by ${user.name}.`);
     sessions.clear();
     await save();
     return json(res, 200, { ok: true });
@@ -830,6 +1059,11 @@ async function start() {
       console.log(`Lilmiklin FM is running on port ${PORT}`);
       console.log('Neon PostgreSQL connected.');
     });
+
+    if (REMINDERS_ON) {
+      setTimeout(runReminders, 30 * 1000);
+      setInterval(runReminders, 15 * 60 * 1000);
+    }
   } catch (error) {
     console.error('Application startup failed:', error);
     process.exit(1);
