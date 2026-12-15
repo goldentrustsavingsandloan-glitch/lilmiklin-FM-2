@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
@@ -275,6 +276,3 @@ function limited(key) {
 
 function recordFail(key) {
   const now = Date.now();
-  let f = fails.get(key);
-
-  i
