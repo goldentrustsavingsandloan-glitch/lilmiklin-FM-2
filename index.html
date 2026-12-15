@@ -9,7 +9,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lilmiklin FM">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--red:#b3122b;--bg:#f3f3f5;--card:#fff;--line:#e3e3e8;--txt:#1b1b1f;--mut:#666;--ok:#1b7f3b;--warn:#b26a00}
 *{box-sizing:border-box}
@@ -73,17 +74,21 @@ td,th{padding:8px 4px;border-top:1px solid var(--line);text-align:left}
 th{border-top:0;color:var(--mut);font-weight:600;font-size:13px}
 .logrow{border-top:1px solid var(--line);padding:10px 0;font-size:15px}
 .logrow:first-child{border-top:0}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:40px;height:40px;border-radius:50%;background:#fff;display:block}
+.loginLogo{display:block;width:150px;height:150px;margin:4px auto 10px;border-radius:50%}
 </style>
 </head>
 <body>
 <header>
-  <span>📻 Lilmiklin FM</span>
+  <span class="brand"><img src="logo.png" alt="Lilmiklin FM logo"><span>Lilmiklin FM</span></span>
   <span id="topRight" class="hide" style="display:flex;align-items:center;gap:10px"><span class="who" id="who"></span><button id="logoutBtn">Log out</button></span>
 </header>
 
 <main>
   <!-- LOGIN -->
   <section id="loginView" class="card">
+    <img class="loginLogo" src="logo.png" alt="Lilmiklin FM">
     <h2>Staff login</h2>
     <p class="sub" id="loginSub">Enter your phone number. We will send a 6-digit code by SMS.</p>
     <div id="loginMsg"></div>
