@@ -1,12 +1,14 @@
 {
-  "name": "Lilmiklin FM Staff",
+  "name": "Lilmiklin FM",
   "short_name": "Lilmiklin FM",
-  "description": "Bookings and announcements for Lilmiklin FM",
+  "description": "Bookings, clients and SMS for Lilmiklin FM staff",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#b3122b",
+  "orientation": "portrait",
   "theme_color": "#b3122b",
+  "background_color": "#b3122b",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
