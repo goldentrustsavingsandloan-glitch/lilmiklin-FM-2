@@ -20,7 +20,10 @@ const STATIC_DIR = fs.existsSync(path.join(__dirname, 'public', 'index.html'))
   ? path.join(__dirname, 'public')
   : __dirname;
 
-const STATIC_FILES = new Set(['index.html', 'manifest.json', 'sw.js', 'icon.svg']);
+const STATIC_FILES = new Set([
+  'index.html', 'manifest.json', 'sw.js', 'icon.svg',
+  'logo.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
+]);
 
 const OTP_MINUTES = 10;
 const SESSION_DAYS = 14;
