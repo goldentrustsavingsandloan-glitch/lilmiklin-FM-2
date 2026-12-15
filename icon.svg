@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="96" fill="#b3122b"/><g fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"><path d="M150 190a150 150 0 0 0 0 132"/><path d="M362 190a150 150 0 0 1 0 132"/><path d="M200 220a80 80 0 0 0 0 72"/><path d="M312 220a80 80 0 0 1 0 72"/></g><circle cx="256" cy="256" r="26" fill="#fff"/><text x="256" y="420" font-family="Arial,sans-serif" font-size="64" font-weight="700" text-anchor="middle" fill="#fff">FM</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#b3122b"/>
+  <line x1="150" y1="190" x2="380" y2="110" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+  <rect x="80" y="190" width="352" height="214" rx="34" fill="#ffc83d"/>
+  <circle cx="175" cy="297" r="62" fill="#b3122b"/>
+  <circle cx="175" cy="297" r="34" fill="#ffc83d"/>
+  <rect x="270" y="244" width="110" height="18" rx="9" fill="#b3122b"/>
+  <rect x="270" y="282" width="110" height="18" rx="9" fill="#b3122b"/>
+  <circle cx="300" cy="350" r="18" fill="#b3122b"/>
+  <circle cx="352" cy="350" r="18" fill="#b3122b"/>
+</svg>
