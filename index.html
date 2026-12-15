@@ -6,24 +6,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b3122b">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lilmiklin FM">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--red:#b3122b;--bg:#f3f3f5;--card:#fff;--line:#e3e3e8;--txt:#1b1b1f;--mut:#666;--ok:#1b7f3b}
+:root{--red:#b3122b;--bg:#f3f3f5;--card:#fff;--line:#e3e3e8;--txt:#1b1b1f;--mut:#666;--ok:#1b7f3b;--warn:#b26a00}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
-header{background:var(--red);color:#fff;padding:14px 16px;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5}
-header .who{font-size:13px;font-weight:400;opacity:.9}
+header{background:var(--red);color:#fff;padding:12px 16px;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;gap:8px}
+header .who{font-size:12px;font-weight:400;opacity:.9;display:block;text-align:right}
 header button{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px}
-main{max-width:640px;margin:0 auto;padding:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+main{max-width:720px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
 h2{margin:0 0 6px;font-size:22px}
 h3{margin:0 0 10px;font-size:18px}
 p.sub{margin:0 0 12px;color:var(--mut)}
 label{display:block;font-weight:600;margin:12px 0 6px}
-input,select,textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;font-family:inherit}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;font-family:inherit}
 textarea{min-height:90px;resize:vertical}
-button.btn{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:var(--red);color:#fff;font-size:17px;font-weight:700}
+button.btn{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:var(--red);color:#fff;font-size:17px;font-weight:700}
 button.btn:disabled{opacity:.6}
 button.alt{background:#fff;color:var(--red);border:1px solid var(--red)}
 button.sm{padding:8px 12px;font-size:14px;border-radius:9px;border:1px solid var(--line);background:#fff;margin:6px 6px 0 0}
@@ -31,26 +33,52 @@ button.sm.danger{color:var(--red);border-color:var(--red)}
 .msg{padding:12px;border-radius:12px;margin:12px 0;font-size:15px}
 .msg.err{background:#fde8ea;color:#a00f23}
 .msg.ok{background:#e6f5ea;color:var(--ok)}
-.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px}
-.tabs button{flex:0 0 auto;padding:10px 14px;border:1px solid var(--line);background:#fff;border-radius:999px;font-size:15px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px;-webkit-overflow-scrolling:touch}
+.tabs button{flex:0 0 auto;padding:10px 14px;border:1px solid var(--line);background:#fff;border-radius:999px;font-size:15px;white-space:nowrap}
 .tabs button.on{background:var(--red);color:#fff;border-color:var(--red)}
 .hide{display:none!important}
 .rec{border-top:1px solid var(--line);padding:12px 0}
 .rec:first-child{border-top:0}
 .rec b{font-size:17px}
-.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eee;margin-left:6px}
-.tag.pending{background:#fff3cd}.tag.active{background:#e6f5ea}.tag.disabled{background:#fde8ea}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#eee;margin-left:6px;vertical-align:middle}
+.tag.pending{background:#fff3cd}.tag.confirmed{background:#dbeafe}.tag.completed,.tag.active{background:#e6f5ea}.tag.cancelled,.tag.disabled{background:#fde8ea}
 .mut{color:var(--mut);font-size:14px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-dialog{border:0;border-radius:16px;padding:18px;width:min(92vw,520px)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#fafafc;border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat .n{font-size:26px;font-weight:800}
+.stat .l{font-size:13px;color:var(--mut)}
+.bal{background:linear-gradient(135deg,#b3122b,#7d0c1e);color:#fff;border:0}
+.bal .n{font-size:34px;font-weight:800}
+.bal.low{background:linear-gradient(135deg,#b26a00,#8a4f00)}
+.bal button{background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:8px;padding:7px 12px;font-size:14px;margin-top:8px}
+.bars{display:flex;align-items:flex-end;gap:8px;height:120px;margin-top:8px}
+.bars div.c{flex:1;text-align:center;font-size:12px;color:var(--mut)}
+.bars .b{background:var(--red);border-radius:6px 6px 0 0;min-height:3px;margin-bottom:4px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal .h{text-align:center;font-size:12px;color:var(--mut);padding:4px 0}
+.cal .d{aspect-ratio:1;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.cal .d.has{background:#fde8ea;border-color:#f2b8c0;font-weight:700}
+.cal .d.today{outline:2px solid var(--red)}
+.cal .d.sel{background:var(--red);color:#fff}
+.cal .d small{font-size:11px}
+.cal .e{border:0;background:none}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.nav button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;font-size:18px}
+dialog{border:0;border-radius:16px;padding:18px;width:min(94vw,520px);max-height:92vh;overflow:auto}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .link{background:none;border:0;color:var(--red);font-weight:700;font-size:15px;margin-top:14px;width:100%;padding:8px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:8px 4px;border-top:1px solid var(--line);text-align:left}
+th{border-top:0;color:var(--mut);font-weight:600;font-size:13px}
+.logrow{border-top:1px solid var(--line);padding:10px 0;font-size:15px}
+.logrow:first-child{border-top:0}
 </style>
 </head>
 <body>
 <header>
   <span>📻 Lilmiklin FM</span>
-  <span id="topRight" class="hide"><span class="who" id="who"></span> <button id="logoutBtn">Log out</button></span>
+  <span id="topRight" class="hide" style="display:flex;align-items:center;gap:10px"><span class="who" id="who"></span><button id="logoutBtn">Log out</button></span>
 </header>
 
 <main>
@@ -74,8 +102,23 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <section id="appView" class="hide">
     <div class="tabs" id="tabs"></div>
 
-    <!-- New -->
-    <div id="tab-new" class="card">
+    <!-- HOME -->
+    <div id="tab-dash" class="hide">
+      <div id="balCard" class="card bal hide">
+        <div style="font-size:14px;opacity:.9">📩 mNotify SMS balance</div>
+        <div class="n" id="balNum">…</div>
+        <div id="balNote" style="font-size:14px;opacity:.95"></div>
+        <button id="balRefresh">Refresh</button>
+      </div>
+      <div class="grid" id="dashStats"></div>
+      <div class="card" style="margin-top:14px"><h3>This month</h3><div class="grid" id="dashMoney"></div></div>
+      <div class="card"><h3>Today</h3><div id="dashToday"></div></div>
+      <div class="card"><h3>Next 7 days</h3><div id="dashNext"></div></div>
+      <div class="card"><h3>Bookings per month</h3><div class="bars" id="dashBars"></div></div>
+    </div>
+
+    <!-- NEW -->
+    <div id="tab-new" class="card hide">
       <h3>New entry</h3>
       <div id="newMsg"></div>
       <label>Type</label>
@@ -86,31 +129,85 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
         <div><label>Date</label><input id="rDate" type="date"></div>
         <div><label>Time</label><input id="rTime" type="time"></div>
       </div>
+      <div id="payRow">
+        <div class="row2">
+          <div><label>Price (GH₵)</label><input id="rPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+          <div><label>Paid so far (GH₵)</label><input id="rPaid" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+        </div>
+        <label>Status</label>
+        <select id="rStatus"><option value="confirmed">Confirmed</option><option value="pending">Pending</option></select>
+      </div>
       <label>Details</label><textarea id="rDetails"></textarea>
       <button class="btn" id="saveRec">Save &amp; send SMS</button>
-      <p class="mut">A welcome SMS and a confirmation SMS are sent automatically.</p>
+      <p class="mut">A welcome SMS and a confirmation SMS are sent automatically. Clients also get a reminder SMS the day before.</p>
     </div>
 
-    <!-- Records -->
+    <!-- RECORDS -->
     <div id="tab-records" class="card hide">
       <h3>Records</h3>
       <input id="search" placeholder="Search name, phone, details…">
+      <select id="fStatus" style="margin-top:8px">
+        <option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option>
+        <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="announcement">Announcements</option>
+      </select>
       <div id="recMsg"></div>
       <div id="recList"></div>
     </div>
 
-    <!-- Messages (admin) -->
+    <!-- CALENDAR -->
+    <div id="tab-cal" class="card hide">
+      <div class="nav"><button id="calPrev">‹</button><b id="calTitle"></b><button id="calNext">›</button></div>
+      <div class="cal" id="calGrid"></div>
+      <h3 style="margin-top:16px" id="calDayTitle"></h3>
+      <div id="calDay"></div>
+    </div>
+
+    <!-- CLIENTS -->
+    <div id="tab-clients" class="card hide">
+      <h3>Clients</h3>
+      <input id="cSearch" placeholder="Search clients…">
+      <div id="cList"></div>
+    </div>
+
+    <!-- BULK -->
+    <div id="tab-bulk" class="card hide">
+      <h3>Bulk SMS</h3>
+      <p class="mut">Send one message to many clients. Use {name} to put each client's name in.</p>
+      <div id="bulkMsg"></div>
+      <label>Send to</label>
+      <select id="bAud"><option value="all">All clients</option><option value="upcoming">Clients with upcoming bookings</option></select>
+      <label>Message</label><textarea id="bText" placeholder="Hello {name}, …"></textarea>
+      <div class="mut" id="bInfo"></div>
+      <button class="btn" id="bSend">Send bulk SMS</button>
+    </div>
+
+    <!-- REPORTS -->
+    <div id="tab-reports" class="card hide">
+      <h3>Reports</h3>
+      <select id="repPeriod">
+        <option value="month">This month</option><option value="last">Last month</option>
+        <option value="30">Last 30 days</option><option value="year">This year</option><option value="all">All time</option>
+      </select>
+      <div class="grid" id="repStats" style="margin-top:12px"></div>
+      <h3 style="margin-top:16px">By staff member</h3>
+      <div id="repStaff"></div>
+      <button class="btn" id="repCsv">Download Excel (CSV) file</button>
+    </div>
+
+    <!-- MESSAGES -->
     <div id="tab-msgs" class="card hide">
       <h3>Message templates</h3>
-      <p class="mut">You can use: {name} {date} {time} {details}</p>
+      <p class="mut">You can use: {name} {date} {time} {details} {balance}</p>
       <div id="tplMsg"></div>
       <label>Welcome SMS</label><textarea id="tWelcome"></textarea>
       <label>Booking SMS</label><textarea id="tBooking"></textarea>
       <label>Announcement SMS</label><textarea id="tAnnouncement"></textarea>
+      <label>Reminder SMS (sent the day before)</label><textarea id="tReminder"></textarea>
+      <label>Cancellation SMS</label><textarea id="tCancel"></textarea>
       <button class="btn" id="saveTpl">Save messages</button>
     </div>
 
-    <!-- Staff (admin) -->
+    <!-- STAFF -->
     <div id="tab-staff" class="card hide">
       <h3>Staff</h3>
       <div id="staffMsg"></div>
@@ -125,7 +222,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <button class="btn" id="addStaff">Create &amp; send login code</button>
     </div>
 
-    <!-- Backup (admin) -->
+    <!-- ACTIVITY -->
+    <div id="tab-log" class="card hide">
+      <h3>Activity log</h3>
+      <p class="mut">Who did what, newest first.</p>
+      <div id="logList"></div>
+    </div>
+
+    <!-- BACKUP -->
     <div id="tab-backup" class="card hide">
       <h3>Backup &amp; restore</h3>
       <p class="mut">Download a copy of all bookings, clients and staff accounts. Keep the file private.</p>
@@ -148,22 +252,39 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div><label>Date</label><input id="eDate" type="date"></div>
     <div><label>Time</label><input id="eTime" type="time"></div>
   </div>
+  <div id="eStatusRow">
+    <label>Status</label>
+    <select id="eStatus"><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
+  </div>
+  <div class="row2">
+    <div><label>Price (GH₵)</label><input id="ePrice" type="number" inputmode="decimal" min="0" step="0.01"></div>
+    <div><label>Paid (GH₵)</label><input id="ePaid" type="number" inputmode="decimal" min="0" step="0.01"></div>
+  </div>
   <label>Details</label><textarea id="eDetails"></textarea>
-  <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eResend" style="width:auto"> Resend SMS after saving</label>
+  <label id="eNotifyRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eNotify" style="width:auto" checked> Send the client a cancellation SMS</label>
+  <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eResend" style="width:auto"> Resend booking SMS after saving</label>
   <button class="btn" id="eSave">Save</button>
-  <button class="btn alt" id="eCancel">Cancel</button>
+  <button class="btn alt" id="eCancel">Close</button>
 </dialog>
 
 <script>
 const $ = id => document.getElementById(id);
 let token = localStorage.getItem('lfm_token') || '';
-let me = null;
-let editId = null;
+let me = null, RECS = [], editId = null, editRec = null;
 let cooldown = 0, cdTimer = null;
+let calY = new Date().getFullYear(), calM = new Date().getMonth(), calSel = '';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const show = (el, on) => el.classList.toggle('hide', !on);
 const note = (id, text, ok) => { $(id).innerHTML = text ? `<div class="msg ${ok ? 'ok' : 'err'}">${esc(text)}</div>` : ''; };
+const z2 = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const gh = n => 'GH₵ ' + (Number(n) || 0).toLocaleString('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const live = r => r.type === 'booking' && r.status !== 'cancelled';
+const owed = r => Math.max(0, (Number(r.price) || 0) - (Number(r.paid) || 0));
+const byWhen = (a, b) => ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || ''));
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 async function api(path, method = 'GET', body) {
   const r = await fetch(path, {
@@ -176,19 +297,19 @@ async function api(path, method = 'GET', body) {
   if (!r.ok) throw new Error(d.error || 'Something went wrong.');
   return d;
 }
+async function loadAll() { RECS = await api('/api/records'); return RECS; }
 
 // ---------- Login ----------
 function startCooldown() {
   cooldown = 60; clearInterval(cdTimer);
   const b = $('resendBtn'); b.disabled = true;
+  b.textContent = `Send a new code (${cooldown}s)`;
   cdTimer = setInterval(() => {
     cooldown--;
     if (cooldown <= 0) { clearInterval(cdTimer); b.disabled = false; b.textContent = 'Send a new code'; }
     else b.textContent = `Send a new code (${cooldown}s)`;
   }, 1000);
-  b.textContent = `Send a new code (${cooldown}s)`;
 }
-
 async function requestCode(btn) {
   note('loginMsg', '');
   const phone = $('phone').value.trim();
@@ -199,16 +320,13 @@ async function requestCode(btn) {
     note('loginMsg', d.message, true);
     show($('codeBox'), true); show($('loginBtn'), true); show($('resendBtn'), true); show($('sendBtn'), false);
     $('loginSub').textContent = 'Enter the 6-digit code we sent you by SMS.';
-    $('code').focus();
-    startCooldown();
+    $('code').focus(); startCooldown();
   } catch (e) { note('loginMsg', e.message); }
   btn.disabled = false;
   if (btn === $('resendBtn') && cooldown > 0) btn.disabled = true;
 }
-
 $('sendBtn').onclick = () => requestCode($('sendBtn'));
 $('resendBtn').onclick = () => requestCode($('resendBtn'));
-
 $('loginBtn').onclick = async () => {
   note('loginMsg', '');
   const btn = $('loginBtn'); btn.disabled = true;
@@ -219,104 +337,303 @@ $('loginBtn').onclick = async () => {
   } catch (e) { note('loginMsg', e.message); }
   btn.disabled = false;
 };
-
 function localLogout() {
-  token = ''; me = null; localStorage.removeItem('lfm_token');
+  token = ''; me = null; RECS = []; localStorage.removeItem('lfm_token');
   show($('appView'), false); show($('topRight'), false); show($('loginView'), true);
   show($('codeBox'), false); show($('loginBtn'), false); show($('resendBtn'), false); show($('sendBtn'), true);
   $('code').value = ''; $('loginSub').textContent = 'Enter your phone number. We will send a 6-digit code by SMS.';
 }
 $('logoutBtn').onclick = async () => { try { await api('/api/logout', 'POST'); } catch {} localLogout(); };
 
-// ---------- App shell ----------
+// ---------- Shell ----------
 const TABS = [
-  ['new', '📅 New', false], ['records', '📋 Records', false],
-  ['msgs', '✉️ Messages', true], ['staff', '👥 Staff', true], ['backup', '💾 Backup', true]
+  ['dash', '🏠 Home', 0], ['new', '➕ New', 0], ['records', '📋 Records', 0], ['cal', '🗓 Calendar', 0],
+  ['clients', '👥 Clients', 0], ['bulk', '📣 Bulk SMS', 1], ['reports', '📊 Reports', 1],
+  ['msgs', '✉️ Messages', 1], ['staff', '🧑‍💼 Staff', 1], ['log', '🕘 Activity', 1], ['backup', '💾 Backup', 1]
 ];
-
 function enterApp() {
   show($('loginView'), false); show($('appView'), true); show($('topRight'), true);
-  $('who').textContent = me.name + (me.role === 'admin' ? ' (admin)' : '');
-  $('tabs').innerHTML = TABS.filter(t => !t[2] || me.role === 'admin')
-    .map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join('');
+  $('who').innerHTML = esc(me.name) + (me.role === 'admin' ? '<br>admin' : '<br>staff');
+  $('tabs').innerHTML = TABS.filter(t => !t[2] || me.role === 'admin').map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => openTab(b.dataset.t));
-  openTab('new');
+  openTab('dash');
 }
-
-function openTab(t) {
+async function openTab(t) {
   TABS.forEach(x => show($('tab-' + x[0]), x[0] === t));
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  if (t === 'records') loadRecords();
+  window.scrollTo(0, 0);
+  try {
+    if (['dash', 'records', 'cal', 'clients', 'reports', 'bulk'].includes(t)) await loadAll();
+  } catch (e) { return; }
+  if (t === 'dash') renderDash();
+  if (t === 'records') renderRecords();
+  if (t === 'cal') renderCal();
+  if (t === 'clients') renderClients();
+  if (t === 'bulk') renderBulk();
+  if (t === 'reports') renderReports();
   if (t === 'msgs') loadTemplates();
   if (t === 'staff') loadStaff();
+  if (t === 'log') loadLog();
 }
 
-// ---------- New entry ----------
-$('rType').onchange = () => show($('dtRow'), $('rType').value === 'booking');
+// ---------- Home ----------
+function miniRec(r) {
+  return `<div class="rec"><b>${esc(r.time || '—')}</b> ${esc(r.name)}<span class="tag ${r.status}">${esc(r.status)}</span><br>
+    <span class="mut">${esc(r.phone)}${r.date ? ' · ' + esc(r.date) : ''}${r.details ? ' · ' + esc(r.details) : ''}</span></div>`;
+}
+async function loadBalance() {
+  if (me.role !== 'admin') return;
+  show($('balCard'), true);
+  $('balNum').textContent = '…'; $('balNote').textContent = 'Checking mNotify…';
+  try {
+    const d = await api('/api/sms-balance');
+    if (d.error) { $('balNum').textContent = '—'; $('balNote').textContent = d.error; $('balCard').classList.remove('low'); return; }
+    $('balNum').textContent = Number(d.balance).toLocaleString('en-GB') + ' credits';
+    const low = d.balance < 50;
+    $('balCard').classList.toggle('low', low);
+    $('balNote').textContent = (low ? '⚠️ Running low. Top up soon. ' : '') + (d.bonus ? `Bonus: ${d.bonus}. ` : '') + 'Updated ' + new Date(d.checkedAt).toLocaleTimeString();
+  } catch (e) { $('balNum').textContent = '—'; $('balNote').textContent = e.message; }
+}
+$('balRefresh').onclick = loadBalance;
 
+function renderDash() {
+  loadBalance();
+  const now = new Date(), t = ymd(now), tm = ymd(addDays(now, 1)), wk = ymd(addDays(now, 7));
+  const bk = RECS.filter(live);
+  const todayL = bk.filter(r => r.date === t).sort(byWhen);
+  const nextL = bk.filter(r => r.date > t && r.date <= wk).sort(byWhen);
+  const stat = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $('dashStats').innerHTML =
+    stat(todayL.length, 'Bookings today') + stat(bk.filter(r => r.date === tm).length, 'Tomorrow') +
+    stat(bk.filter(r => r.date >= t && r.date <= wk).length, 'Next 7 days') + stat(bk.filter(r => r.status === 'pending').length, 'Pending');
+  const month = bk.filter(r => r.date && r.date.startsWith(t.slice(0, 7)));
+  const value = month.reduce((s, r) => s + (Number(r.price) || 0), 0);
+  const paid = month.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+  $('dashMoney').innerHTML = stat(month.length, 'Bookings') + stat(gh(value), 'Booked value') + stat(gh(paid), 'Collected') + stat(gh(Math.max(0, value - paid)), 'Still owed');
+  $('dashToday').innerHTML = todayL.length ? todayL.map(miniRec).join('') : '<p class="mut">No bookings today.</p>';
+  $('dashNext').innerHTML = nextL.length ? nextL.map(miniRec).join('') : '<p class="mut">Nothing booked in the next 7 days.</p>';
+  const months = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({k: d.getFullYear() + '-' + z2(d.getMonth() + 1), l: MONTHS[d.getMonth()]}); }
+  months.forEach(m => m.n = bk.filter(r => r.date && r.date.startsWith(m.k)).length);
+  const max = Math.max(1, ...months.map(m => m.n));
+  $('dashBars').innerHTML = months.map(m => `<div class="c">${m.n}<div class="b" style="height:${Math.round(m.n / max * 80)}px"></div>${m.l}</div>`).join('');
+}
+
+// ---------- New ----------
+function newFormMode() {
+  const b = $('rType').value === 'booking';
+  show($('dtRow'), b); show($('payRow'), b);
+}
+$('rType').onchange = newFormMode;
 $('saveRec').onclick = async () => {
   note('newMsg', '');
   const btn = $('saveRec'); btn.disabled = true;
   try {
     const r = await api('/api/records', 'POST', {
       type: $('rType').value, name: $('rName').value, phone: $('rPhone').value,
-      date: $('rDate').value, time: $('rTime').value, details: $('rDetails').value
+      date: $('rDate').value, time: $('rTime').value, details: $('rDetails').value,
+      price: $('rPrice').value, paid: $('rPaid').value, status: $('rStatus').value
     });
     const failed = (r.sms || []).filter(s => s.status !== 'sent').length;
     note('newMsg', failed ? `Saved, but ${failed} SMS failed to send.` : 'Saved. SMS sent.', !failed);
-    ['rName', 'rPhone', 'rDate', 'rTime', 'rDetails'].forEach(i => $(i).value = '');
+    ['rName', 'rPhone', 'rDate', 'rTime', 'rDetails', 'rPrice', 'rPaid'].forEach(i => $(i).value = '');
   } catch (e) { note('newMsg', e.message); }
   btn.disabled = false;
 };
-
-// ---------- Records ----------
-let searchTimer;
-$('search').oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadRecords, 300); };
-
-async function loadRecords() {
-  try {
-    const list = await api('/api/records?q=' + encodeURIComponent($('search').value));
-    $('recList').innerHTML = list.length ? list.map(r => {
-      const last = (r.sms || []).slice(-2).map(s => `${s.status === 'sent' ? '✓' : '✗'} ${esc(s.kind)}`).join(' · ');
-      return `<div class="rec">
-        <b>${esc(r.name)}</b><span class="tag">${r.type === 'announcement' ? '📢 announcement' : '📅 booking'}</span><br>
-        <span class="mut">${esc(r.phone)}${r.date ? ' · ' + esc(r.date) : ''}${r.time ? ' ' + esc(r.time) : ''}</span><br>
-        ${r.details ? `<div>${esc(r.details)}</div>` : ''}
-        <div class="mut">${last || 'No SMS sent'} · by ${esc(r.createdBy || '')}</div>
-        <button class="sm" onclick="resendRec('${r.id}','${r.type === 'announcement' ? 'announcement' : 'booking'}')">Resend SMS</button>
-        <button class="sm" onclick="openEdit('${r.id}')">Edit</button>
-        ${me.role === 'admin' ? `<button class="sm danger" onclick="delRec('${r.id}')">Delete</button>` : ''}
-      </div>`;
-    }).join('') : '<p class="mut">No records yet.</p>';
-    window._recs = list;
-  } catch (e) { note('recMsg', e.message); }
+function newFor(name, phone) {
+  openTab('new'); $('rType').value = 'booking'; newFormMode();
+  $('rName').value = name; $('rPhone').value = phone;
 }
 
+// ---------- Records ----------
+$('search').oninput = renderRecords;
+$('fStatus').onchange = renderRecords;
+function renderRecords() {
+  const q = $('search').value.toLowerCase(), f = $('fStatus').value;
+  const list = RECS.filter(r => {
+    if (f === 'announcement' && r.type !== 'announcement') return false;
+    if (f && f !== 'announcement' && r.status !== f) return false;
+    return !q || [r.name, r.phone, r.details, r.date, r.status].some(v => String(v || '').toLowerCase().includes(q));
+  });
+  $('recList').innerHTML = list.length ? list.map(r => {
+    const last = (r.sms || []).slice(-2).map(s => `${s.status === 'sent' ? '✓' : '✗'} ${esc(s.kind)}`).join(' · ');
+    const pay = r.type === 'booking' && (r.price > 0 || r.paid > 0)
+      ? `<div class="mut">💰 Price ${gh(r.price)} · Paid ${gh(r.paid)} · <b style="color:${owed(r) ? 'var(--red)' : 'var(--ok)'}">${owed(r) ? 'Owes ' + gh(owed(r)) : 'Fully paid'}</b></div>` : '';
+    return `<div class="rec">
+      <b>${esc(r.name)}</b>${r.type === 'announcement' ? '<span class="tag">📢 announcement</span>' : `<span class="tag ${r.status}">${esc(r.status)}</span>`}${r.reminderSent ? '<span class="tag">🔔 reminded</span>' : ''}<br>
+      <span class="mut">${esc(r.phone)}${r.date ? ' · ' + esc(r.date) : ''}${r.time ? ' ' + esc(r.time) : ''}</span>
+      ${r.details ? `<div>${esc(r.details)}</div>` : ''}${pay}
+      <div class="mut">${last || 'No SMS sent'} · by ${esc(r.createdBy || '')}</div>
+      <button class="sm" onclick="resendRec('${r.id}','${r.type === 'announcement' ? 'announcement' : 'booking'}')">Resend SMS</button>
+      <button class="sm" onclick="openEdit('${r.id}')">Edit</button>
+      ${me.role === 'admin' ? `<button class="sm danger" onclick="delRec('${r.id}')">Delete</button>` : ''}
+    </div>`;
+  }).join('') : '<p class="mut">No records found.</p>';
+}
 async function resendRec(id, kind) {
   if (!confirm('Resend the SMS to this client?')) return;
-  try { await api(`/api/records/${id}/resend`, 'POST', {kind}); note('recMsg', 'SMS resent.', true); loadRecords(); }
+  try { await api(`/api/records/${id}/resend`, 'POST', {kind}); await loadAll(); renderRecords(); note('recMsg', 'SMS resent.', true); }
   catch (e) { note('recMsg', e.message); }
 }
 async function delRec(id) {
   if (!confirm('Delete this record?')) return;
-  try { await api('/api/records/' + id, 'DELETE'); loadRecords(); } catch (e) { note('recMsg', e.message); }
+  try { await api('/api/records/' + id, 'DELETE'); await loadAll(); renderRecords(); } catch (e) { note('recMsg', e.message); }
+}
+function updateNotify() {
+  show($('eNotifyRow'), !!editRec && editRec.type === 'booking' && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
 }
 function openEdit(id) {
-  const r = (window._recs || []).find(x => x.id === id); if (!r) return;
-  editId = id; note('editMsg', '');
+  const r = RECS.find(x => x.id === id); if (!r) return;
+  editId = id; editRec = r; note('editMsg', '');
   $('eName').value = r.name; $('ePhone').value = r.phone; $('eDate').value = r.date || '';
   $('eTime').value = r.time || ''; $('eDetails').value = r.details || ''; $('eResend').checked = false;
+  $('ePrice').value = r.price || ''; $('ePaid').value = r.paid || '';
+  show($('eStatusRow'), r.type === 'booking'); $('eStatus').value = r.status;
+  $('eNotify').checked = true; updateNotify();
   $('editDlg').showModal();
 }
+$('eStatus').onchange = updateNotify;
 $('eCancel').onclick = () => $('editDlg').close();
 $('eSave').onclick = async () => {
   try {
     await api('/api/records/' + editId, 'PUT', {
-      name: $('eName').value, phone: $('ePhone').value, date: $('eDate').value,
-      time: $('eTime').value, details: $('eDetails').value, resend: $('eResend').checked
+      name: $('eName').value, phone: $('ePhone').value, date: $('eDate').value, time: $('eTime').value,
+      details: $('eDetails').value, price: $('ePrice').value, paid: $('ePaid').value,
+      status: editRec.type === 'booking' ? $('eStatus').value : undefined,
+      notify: $('eNotify').checked, resend: $('eResend').checked
     });
-    $('editDlg').close(); loadRecords();
+    $('editDlg').close(); await loadAll();
+    if (!$('tab-records').classList.contains('hide')) renderRecords();
+    if (!$('tab-cal').classList.contains('hide')) renderCal();
   } catch (e) { note('editMsg', e.message); }
+};
+
+// ---------- Calendar ----------
+$('calPrev').onclick = () => { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
+$('calNext').onclick = () => { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
+function renderCal() {
+  $('calTitle').textContent = new Date(calY, calM, 1).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+  const bk = RECS.filter(r => r.type === 'booking' && r.date);
+  const counts = {};
+  bk.forEach(r => { if (r.status !== 'cancelled') counts[r.date] = (counts[r.date] || 0) + 1; });
+  const first = new Date(calY, calM, 1), lead = (first.getDay() + 6) % 7, days = new Date(calY, calM + 1, 0).getDate();
+  const today = ymd(new Date());
+  let h = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="h">${d}</div>`).join('');
+  for (let i = 0; i < lead; i++) h += '<div class="d e"></div>';
+  for (let d = 1; d <= days; d++) {
+    const k = calY + '-' + z2(calM + 1) + '-' + z2(d), n = counts[k] || 0;
+    h += `<button class="d ${n ? 'has' : ''} ${k === today ? 'today' : ''} ${k === calSel ? 'sel' : ''}" onclick="pickDay('${k}')">${d}${n ? `<small>${n}</small>` : ''}</button>`;
+  }
+  $('calGrid').innerHTML = h;
+  showDay();
+}
+function pickDay(k) { calSel = k; renderCal(); }
+function showDay() {
+  if (!calSel) { $('calDayTitle').textContent = 'Tap a day to see its bookings'; $('calDay').innerHTML = ''; return; }
+  const list = RECS.filter(r => r.type === 'booking' && r.date === calSel).sort(byWhen);
+  $('calDayTitle').textContent = new Date(calSel + 'T00:00').toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+  $('calDay').innerHTML = list.length ? list.map(r => miniRec(r) + `<button class="sm" onclick="openEdit('${r.id}')">Edit</button>`).join('') : '<p class="mut">No bookings on this day.</p>';
+}
+
+// ---------- Clients ----------
+$('cSearch').oninput = renderClients;
+function buildClients() {
+  const map = new Map();
+  RECS.forEach(r => {
+    let c = map.get(r.phone);
+    if (!c) { c = {phone: r.phone, name: r.name, recs: []}; map.set(r.phone, c); }
+    c.recs.push(r);
+  });
+  return [...map.values()];
+}
+function renderClients() {
+  const q = $('cSearch').value.toLowerCase();
+  const list = buildClients().filter(c => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  $('cList').innerHTML = list.length ? list.map(c => {
+    const bk = c.recs.filter(live);
+    const value = bk.reduce((s, r) => s + (Number(r.price) || 0), 0), owes = bk.reduce((s, r) => s + owed(r), 0);
+    const last = bk.map(r => r.date).filter(Boolean).sort().pop();
+    return `<div class="rec"><b>${esc(c.name)}</b><br><span class="mut">${esc(c.phone)} · ${bk.length} booking${bk.length === 1 ? '' : 's'}${last ? ' · last ' + esc(last) : ''}</span>
+      ${value ? `<div class="mut">Total ${gh(value)}${owes ? ' · <b style="color:var(--red)">owes ' + gh(owes) + '</b>' : ''}</div>` : ''}
+      <button class="sm" onclick="toggleClient('${esc(c.phone)}')">History</button>
+      <button class="sm" onclick="newFor('${esc(c.name).replace(/'/g, '')}','${esc(c.phone)}')">New booking</button>
+      <a class="sm" href="tel:${esc(c.phone)}" style="display:inline-block;text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:14px">Call</a>
+      <div id="ch-${esc(c.phone)}" class="hide" style="margin-top:8px"></div></div>`;
+  }).join('') : '<p class="mut">No clients yet.</p>';
+}
+function toggleClient(phone) {
+  const box = $('ch-' + phone); if (!box) return;
+  if (!box.classList.contains('hide')) return show(box, false);
+  const c = buildClients().find(x => x.phone === phone);
+  box.innerHTML = c.recs.slice().sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt)).map(r =>
+    `<div class="mut" style="padding:6px 0;border-top:1px dashed var(--line)">${esc(r.date || r.createdAt.slice(0, 10))} ${esc(r.time || '')} · ${r.type === 'announcement' ? 'announcement' : esc(r.status)}${r.price ? ' · ' + gh(r.price) : ''}${r.details ? '<br>' + esc(r.details) : ''}</div>`).join('');
+  show(box, true);
+}
+
+// ---------- Bulk SMS ----------
+function bulkCount(aud) {
+  const s = new Set(), t = ymd(new Date());
+  RECS.forEach(r => {
+    if (!/^0\d{9}$/.test(r.phone)) return;
+    if (aud === 'upcoming' && !(r.type === 'booking' && r.status !== 'cancelled' && r.status !== 'completed' && r.date && r.date >= t)) return;
+    s.add(r.phone);
+  });
+  return s.size;
+}
+function renderBulk() {
+  const n = bulkCount($('bAud').value), len = $('bText').value.length;
+  const parts = len <= 160 ? (len ? 1 : 0) : Math.ceil(len / 153);
+  $('bInfo').textContent = `${n} client${n === 1 ? '' : 's'} will receive this · ${len} characters (about ${parts} SMS part${parts === 1 ? '' : 's'} each, so roughly ${n * parts} credits)`;
+}
+$('bAud').onchange = renderBulk; $('bText').oninput = renderBulk;
+$('bSend').onclick = async () => {
+  note('bulkMsg', '');
+  const n = bulkCount($('bAud').value);
+  if (!$('bText').value.trim()) return note('bulkMsg', 'Type a message first.');
+  if (!n) return note('bulkMsg', 'No clients match this audience.');
+  if (!confirm(`Send this message to ${n} client(s)? This cannot be undone.`)) return;
+  const btn = $('bSend'); btn.disabled = true;
+  try {
+    const d = await api('/api/bulk', 'POST', {audience: $('bAud').value, message: $('bText').value});
+    note('bulkMsg', `Sending to ${d.queued} client(s) now. Check the Activity tab in a minute for the result.`, true);
+    $('bText').value = ''; renderBulk();
+  } catch (e) { note('bulkMsg', e.message); }
+  btn.disabled = false;
+};
+
+// ---------- Reports ----------
+$('repPeriod').onchange = renderReports;
+function repList() {
+  const p = $('repPeriod').value, now = new Date();
+  let from = '', to = '9999-12-31';
+  if (p === 'month') from = ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+  if (p === 'last') from = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)), to = ymd(new Date(now.getFullYear(), now.getMonth(), 0));
+  if (p === '30') from = ymd(addDays(now, -30)), to = ymd(now);
+  if (p === 'year') from = now.getFullYear() + '-01-01', to = now.getFullYear() + '-12-31';
+  return RECS.filter(r => { const d = r.date || r.createdAt.slice(0, 10); return d >= from && d <= to; });
+}
+function renderReports() {
+  const list = repList(), bk = list.filter(r => r.type === 'booking');
+  const c = s => bk.filter(r => r.status === s).length;
+  const act = bk.filter(r => r.status !== 'cancelled');
+  const value = act.reduce((s, r) => s + (Number(r.price) || 0), 0), paid = act.reduce((s, r) => s + (Number(r.paid) || 0), 0);
+  const stat = (n, l) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $('repStats').innerHTML = stat(bk.length, 'Bookings') + stat(list.length - bk.length, 'Announcements') +
+    stat(c('confirmed') + c('pending'), 'Upcoming / open') + stat(c('completed'), 'Completed') + stat(c('cancelled'), 'Cancelled') +
+    stat(gh(value), 'Booked value') + stat(gh(paid), 'Collected') + stat(gh(Math.max(0, value - paid)), 'Still owed');
+  const by = {};
+  list.forEach(r => { by[r.createdBy || 'Unknown'] = (by[r.createdBy || 'Unknown'] || 0) + 1; });
+  $('repStaff').innerHTML = '<table><tr><th>Staff</th><th>Entries</th></tr>' +
+    Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') + '</table>';
+}
+$('repCsv').onclick = () => {
+  const rows = [['Date', 'Time', 'Type', 'Name', 'Phone', 'Status', 'Price', 'Paid', 'Balance', 'Details', 'Created by', 'Created at']];
+  repList().slice().sort(byWhen).forEach(r => rows.push([r.date, r.time, r.type, r.name, r.phone, r.status, r.price || 0, r.paid || 0, owed(r), r.details, r.createdBy, r.createdAt]));
+  const csv = '\ufeff' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+  const a = document.createElement('a'); a.href = url; a.download = 'lilmiklin-report-' + ymd(new Date()) + '.csv'; a.click();
+  URL.revokeObjectURL(url);
 };
 
 // ---------- Templates ----------
@@ -324,11 +641,12 @@ async function loadTemplates() {
   try {
     const t = await api('/api/templates');
     $('tWelcome').value = t.welcome; $('tBooking').value = t.booking; $('tAnnouncement').value = t.announcement;
+    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel;
   } catch (e) { note('tplMsg', e.message); }
 }
 $('saveTpl').onclick = async () => {
   try {
-    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value});
+    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value});
     note('tplMsg', 'Messages saved.', true);
   } catch (e) { note('tplMsg', e.message); }
 };
@@ -347,8 +665,7 @@ async function loadStaff() {
   } catch (e) { note('staffMsg', e.message); }
 }
 async function sendStaffCode(id) {
-  try { await api(`/api/users/${id}/code`, 'POST'); note('staffMsg', 'Login code sent.', true); }
-  catch (e) { note('staffMsg', e.message); }
+  try { await api(`/api/users/${id}/code`, 'POST'); note('staffMsg', 'Login code sent.', true); } catch (e) { note('staffMsg', e.message); }
 }
 async function toggleStaff(id, enable) {
   try { await api('/api/users/' + id, 'PUT', {active: enable}); loadStaff(); } catch (e) { note('staffMsg', e.message); }
@@ -368,13 +685,21 @@ $('addStaff').onclick = async () => {
   btn.disabled = false;
 };
 
+// ---------- Activity ----------
+async function loadLog() {
+  try {
+    const list = await api('/api/logs');
+    $('logList').innerHTML = list.length ? list.map(l => `<div class="logrow">${esc(l.text)}<br><span class="mut">${esc(l.by)} · ${new Date(l.at).toLocaleString()}</span></div>`).join('') : '<p class="mut">Nothing yet.</p>';
+  } catch (e) { $('logList').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+
 // ---------- Backup ----------
 $('dlBackup').onclick = async () => {
   try {
     const r = await fetch('/api/backup', {headers: {Authorization: 'Bearer ' + token}});
     if (!r.ok) throw new Error('Could not download backup.');
     const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement('a'); a.href = url; a.download = 'lilmiklin-backup.json'; a.click();
+    const a = document.createElement('a'); a.href = url; a.download = 'lilmiklin-backup-' + ymd(new Date()) + '.json'; a.click();
     URL.revokeObjectURL(url);
   } catch (e) { note('bkMsg', e.message); }
 };
@@ -383,13 +708,13 @@ $('restoreBtn').onclick = async () => {
   if (!f) return note('bkMsg', 'Choose a backup file first.');
   if (!confirm('This replaces everything and logs everyone out. Continue?')) return;
   try {
-    const data = JSON.parse(await f.text());
-    await api('/api/restore', 'POST', data);
+    await api('/api/restore', 'POST', JSON.parse(await f.text()));
     alert('Backup restored. Please log in again.'); localLogout();
   } catch (e) { note('bkMsg', e.message); }
 };
 
 // ---------- Start ----------
+newFormMode();
 (async () => {
   if (!token) return;
   try { me = await api('/api/me'); enterApp(); } catch { localLogout(); }
