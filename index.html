@@ -89,6 +89,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
 </header>
 
 <main>
+  <div id="installBar" class="card hide" style="background:linear-gradient(135deg,#624478,#3a2a4d);color:#fff;border:0">
+    <div style="font-weight:700;font-size:17px">📲 Install the Lilmiklin FM app</div>
+    <div id="installHelp" style="font-size:14px;margin-top:4px;opacity:.95"></div>
+    <button class="btn" id="installBtn" style="background:#fff;color:#43305a">Install app</button>
+    <button class="link" id="installClose" style="color:#fff">Not now</button>
+  </div>
   <!-- LOGIN -->
   <section id="loginView" class="card">
     <div class="logoimg loginLogo" role="img" aria-label="Lilmiklin FM"></div>
@@ -859,6 +865,31 @@ newFormMode();
   if (!token) return;
   try { me = await api('/api/me'); enterApp(); } catch { localLogout(); }
 })();
+
+// ---------- Install prompt ----------
+let installEvt = null;
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function installDismissed() { try { return localStorage.getItem('lfm_noinstall') === '1'; } catch (e) { return false; } }
+function showInstall() {
+  if (standalone || installDismissed()) return;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  show($('installBar'), true);
+  show($('installBtn'), !!installEvt);
+  $('installHelp').textContent = installEvt ? 'Add it to your home screen to open it like a normal app.'
+    : ios ? 'Tap the Share button, then "Add to Home Screen".'
+    : 'Tap the ⋮ menu in Chrome, then "Add to Home screen" or "Install app".';
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInstall(); });
+window.addEventListener('appinstalled', () => show($('installBar'), false));
+$('installBtn').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; show($('installBar'), false);
+};
+$('installClose').onclick = () => { show($('installBar'), false); try { localStorage.setItem('lfm_noinstall', '1'); } catch (e) {} };
+showInstall();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
 </body>
 </html>
