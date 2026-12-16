@@ -125,6 +125,7 @@ const MANIFEST = JSON.stringify({
   name: 'Lilmiklin FM',
   short_name: 'Lilmiklin FM',
   description: 'Bookings, clients and SMS for Lilmiklin FM staff',
+  id: '/',
   start_url: '/',
   scope: '/',
   display: 'standalone',
@@ -133,6 +134,7 @@ const MANIFEST = JSON.stringify({
   background_color: '#624478',
   icons: [
     { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
   ],
 });
 
@@ -1324,6 +1326,12 @@ const server = http.createServer(async (req, res) => {
     if (ICONS[file]) {
       res.writeHead(200, { 'Content-Type': file.endsWith('.jpg') ? 'image/jpeg' : 'image/png', 'Cache-Control': 'public, max-age=86400' });
       return res.end(ICONS[file]);
+    }
+
+    if (file === 'sw.js') {
+      // Tiny service worker: it makes the app installable and never caches anything.
+      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache' });
+      return res.end("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>e.respondWith(fetch(e.request)));");
     }
 
     if (file === 'manifest.json') {
