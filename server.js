@@ -155,6 +155,7 @@ const DEFAULT_TEMPLATES = {
   cancelAnnouncement: 'Hello {name}, your Lilmiklin FM announcement request has been cancelled. Please contact us if this is a mistake.',
   restore: 'Hello {name}, good news! Your Lilmiklin FM booking for {date} at {time} has been restored and is confirmed. Details: {details}',
   restoreAnnouncement: 'Hello {name}, your Lilmiklin FM announcement request has been restored. We will contact you soon. Details: {details}',
+  balanceReminder: 'Hello {name}, a friendly reminder from Lilmiklin FM: you have an outstanding balance of GHS {balance} for your booking on {date}. Thank you!',
   receipt: 'Hello {name}, we received your payment of GHS {amount} for Lilmiklin FM. Total paid: GHS {paid} of GHS {price}. Balance: GHS {balance}. Thank you!',
   thanks: 'Hello {name}, thank you for choosing Lilmiklin FM. We hope to serve you again soon!',
 };
@@ -537,6 +538,25 @@ const json = (res, code, data) => {
 const fill = (template, values) =>
   String(template || '').replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
 
+// Dates for a repeating booking: the first date plus later ones (UTC arithmetic, no time zones).
+function seriesDates(first, repeat, count) {
+  const dates = [first];
+  const [y, m, d] = first.split('-').map(Number);
+
+  for (let i = 1; i < count; i++) {
+    let dt;
+    if (repeat === 'monthly') {
+      const t = new Date(Date.UTC(y, m - 1 + i, 1));
+      const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+      dt = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d, last)));
+    } else {
+      dt = new Date(Date.UTC(y, m - 1, d + i * (repeat === 'biweekly' ? 14 : 7)));
+    }
+    dates.push(dt.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
 // Finds another active booking at the same date and time.
 function findClash(id, date, time) {
   if (!date || !time) return null;
@@ -691,6 +711,18 @@ async function runDailySummary() {
 
     db.lastSummary = today;
     addLog(null, 'Daily summary SMS sent to admins.');
+
+    // Mondays: remind the admins to keep their own copy of the data.
+    if (new Date().getUTCDay() === 1 && process.env.BACKUPREMIND !== 'off' && db.lastBackupNote !== today) {
+      for (const u of db.users) {
+        if (u.role === 'admin' && u.active && validPhone(u.phone)) {
+          await sendSms(u.phone, 'Lilmiklin FM weekly reminder: open the app, tap Backup and download a copy of your data.');
+        }
+      }
+      db.lastBackupNote = today;
+      addLog(null, 'Weekly backup reminder sent to admins.');
+    }
+
     await save();
   } catch (error) {
     console.error('Summary error:', error.message);
@@ -920,10 +952,18 @@ async function api(req, res, p, m) {
 
     const type = b.type === 'announcement' ? 'announcement' : 'booking';
 
+    const repeat = ['weekly', 'biweekly', 'monthly'].includes(b.repeat) ? b.repeat : '';
+    const count = Math.min(12, Math.max(1, parseInt(b.count, 10) || 1));
+    const dates = type === 'booking' && repeat && count > 1 && /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))
+      ? seriesDates(String(b.date), repeat, count)
+      : [String(b.date || '')];
+
     if (type === 'booking' && !b.force) {
-      const clash = findClash(null, String(b.date || ''), String(b.time || ''));
-      if (clash) {
-        return json(res, 409, { conflict: true, error: `${clash.name} already has a booking on ${clash.date} at ${clash.time}.` });
+      for (const d of dates) {
+        const clash = findClash(null, d, String(b.time || ''));
+        if (clash) {
+          return json(res, 409, { conflict: true, error: `${clash.name} already has a booking on ${clash.date} at ${clash.time}.` });
+        }
       }
     }
 
@@ -932,7 +972,7 @@ async function api(req, res, p, m) {
       name: String(b.name).trim(),
       phone,
       type,
-      date: String(b.date || ''),
+      date: dates[0],
       time: String(b.time || ''),
       details: String(b.details || ''),
       status: type === 'announcement' ? 'completed' : (STATUSES.includes(b.status) ? b.status : 'confirmed'),
@@ -946,12 +986,23 @@ async function api(req, res, p, m) {
 
     db.records.unshift(r);
 
+    // Later dates of a repeating booking. They get the usual reminder the day before.
+    const later = [];
+    for (const d of dates.slice(1)) {
+      const copy = Object.assign({}, r, {
+        id: crypto.randomUUID(), date: d, paid: 0, reminderSent: false, sms: [], seriesOf: r.id,
+      });
+      later.push(copy);
+    }
+    for (const c of later.reverse()) db.records.unshift(c);
+    if (later.length) r.seriesOf = r.id;
+
     const kind = r.type === 'announcement' ? 'announcement' : 'welcome';
     await sendFor(r, [kind]);
 
     if (r.type === 'booking') await sendFor(r, ['booking']);
 
-    addLog(user, `Added ${r.type} for ${r.name}${r.date ? ' on ' + r.date : ''}.`);
+    addLog(user, `Added ${r.type} for ${r.name}${r.date ? ' on ' + r.date : ''}${later.length ? ' (+' + later.length + ' repeats)' : ''}.`);
     await save();
     return json(res, 201, r);
   }
@@ -1061,7 +1112,7 @@ async function api(req, res, p, m) {
     const b = await readBody(req);
     const kind = String(b.kind || (r.type === 'announcement' ? 'announcement' : 'booking'));
 
-    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'cancelAnnouncement', 'restore', 'restoreAnnouncement', 'receipt', 'thanks'].includes(kind)) {
+    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'cancelAnnouncement', 'restore', 'restoreAnnouncement', 'balanceReminder', 'receipt', 'thanks'].includes(kind)) {
       return json(res, 400, { error: 'Invalid SMS type.' });
     }
 
@@ -1069,6 +1120,28 @@ async function api(req, res, p, m) {
     addLog(user, `Resent ${kind} SMS to ${r.name}.`);
     await save();
     return json(res, 200, r);
+  }
+
+  // Balance reminders: text clients who still owe money.
+  if (p === '/api/owing/send' && m === 'POST') {
+    if (!needAdmin()) return;
+    const b = await readBody(req);
+    const ids = new Set(Array.isArray(b.ids) ? b.ids.map(String) : []);
+    let sent = 0, failed = 0;
+
+    for (const r of db.records) {
+      if (!ids.has(r.id) || r.type !== 'booking' || r.status === 'cancelled') continue;
+      if (money(r.price) - money(r.paid) <= 0 || !validPhone(r.phone)) continue;
+      if (sent + failed >= 100) break;
+
+      await sendFor(r, ['balanceReminder']);
+      const last = r.sms[r.sms.length - 1];
+      if (last && last.status === 'sent') sent++; else failed++;
+    }
+
+    addLog(user, `Sent ${sent} balance reminder SMS${failed ? ` (${failed} failed)` : ''}.`);
+    await save();
+    return json(res, 200, { sent, failed });
   }
 
   // Templates.
