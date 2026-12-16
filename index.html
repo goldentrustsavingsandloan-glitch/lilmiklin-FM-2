@@ -76,7 +76,7 @@ th{border-top:0;color:var(--mut);font-weight:600;font-size:13px}
 .logrow:first-child{border-top:0}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-color:var(--pri)}
 .brand{display:flex;align-items:center;gap:10px}
-.logoimg{background:#fff url(/logo.jpg) center/cover no-repeat;border-radius:50%;flex:none}
+.logoimg{background:url(/logo.jpg) center/cover no-repeat,url(/logo.png) center/cover no-repeat,#fff;border-radius:50%;flex:none}
 .brand .logoimg{width:40px;height:40px}
 .loginLogo{display:block;width:150px;height:150px;margin:4px auto 10px}
 </style>
@@ -211,6 +211,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
       <label>Announcement SMS</label><textarea id="tAnnouncement"></textarea>
       <label>Reminder SMS (sent the day before)</label><textarea id="tReminder"></textarea>
       <label>Cancellation SMS</label><textarea id="tCancel"></textarea>
+      <label>Payment receipt SMS (also {amount} {paid} {price})</label><textarea id="tReceipt"></textarea>
+      <label>Thank-you SMS (sent when a booking is completed)</label><textarea id="tThanks"></textarea>
       <button class="btn" id="saveTpl">Save messages</button>
     </div>
 
@@ -269,6 +271,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
   </div>
   <label>Details</label><textarea id="eDetails"></textarea>
   <label id="eNotifyRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eNotify" style="width:auto" checked> Send the client a cancellation SMS</label>
+  <label id="eReceiptRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eReceipt" style="width:auto" checked> Send the client a payment receipt SMS</label>
+  <label id="eThanksRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eThanks" style="width:auto" checked> Send the client a thank-you SMS</label>
   <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eResend" style="width:auto"> Resend booking SMS after saving</label>
   <button class="btn" id="eSave">Save</button>
   <button class="btn alt" id="eCancel">Close</button>
@@ -301,7 +305,7 @@ async function api(path, method = 'GET', body) {
   });
   const d = await r.json().catch(() => ({}));
   if (r.status === 401 && token && path !== '/api/login') { localLogout(); throw new Error('Please log in again.'); }
-  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  if (!r.ok) { const err = new Error(d.error || 'Something went wrong.'); err.conflict = !!d.conflict; throw err; }
   return d;
 }
 async function loadAll() { RECS = await api('/api/records'); return RECS; }
@@ -436,11 +440,17 @@ $('saveRec').onclick = async () => {
   note('newMsg', '');
   const btn = $('saveRec'); btn.disabled = true;
   try {
-    const r = await api('/api/records', 'POST', {
+    const payload = {
       type: $('rType').value, name: $('rName').value, phone: $('rPhone').value,
       date: $('rDate').value, time: $('rTime').value, details: $('rDetails').value,
       price: $('rPrice').value, paid: $('rPaid').value, status: $('rStatus').value
-    });
+    };
+    let r;
+    try { r = await api('/api/records', 'POST', payload); }
+    catch (e) {
+      if (!e.conflict || !confirm(e.message + '\n\nSave this booking anyway?')) throw e;
+      r = await api('/api/records', 'POST', Object.assign({force: true}, payload));
+    }
     const failed = (r.sms || []).filter(s => s.status !== 'sent').length;
     note('newMsg', failed ? `Saved, but ${failed} SMS failed to send.` : 'Saved. SMS sent.', !failed);
     ['rName', 'rPhone', 'rDate', 'rTime', 'rDetails', 'rPrice', 'rPaid'].forEach(i => $(i).value = '');
@@ -487,7 +497,10 @@ async function delRec(id) {
   try { await api('/api/records/' + id, 'DELETE'); await loadAll(); renderRecords(); } catch (e) { note('recMsg', e.message); }
 }
 function updateNotify() {
-  show($('eNotifyRow'), !!editRec && editRec.type === 'booking' && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
+  const bk = !!editRec && editRec.type === 'booking';
+  show($('eNotifyRow'), bk && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
+  show($('eThanksRow'), bk && $('eStatus').value === 'completed' && editRec.status !== 'completed');
+  show($('eReceiptRow'), !!editRec && Number($('ePaid').value || 0) > Number(editRec.paid || 0));
 }
 function openEdit(id) {
   const r = RECS.find(x => x.id === id); if (!r) return;
@@ -496,19 +509,27 @@ function openEdit(id) {
   $('eTime').value = r.time || ''; $('eDetails').value = r.details || ''; $('eResend').checked = false;
   $('ePrice').value = r.price || ''; $('ePaid').value = r.paid || '';
   show($('eStatusRow'), r.type === 'booking'); $('eStatus').value = r.status;
-  $('eNotify').checked = true; updateNotify();
+  $('eNotify').checked = true; $('eReceipt').checked = true; $('eThanks').checked = true; updateNotify();
   $('editDlg').showModal();
 }
 $('eStatus').onchange = updateNotify;
+$('ePaid').oninput = updateNotify;
 $('eCancel').onclick = () => $('editDlg').close();
 $('eSave').onclick = async () => {
   try {
-    await api('/api/records/' + editId, 'PUT', {
+    const payload = {
       name: $('eName').value, phone: $('ePhone').value, date: $('eDate').value, time: $('eTime').value,
       details: $('eDetails').value, price: $('ePrice').value, paid: $('ePaid').value,
       status: editRec.type === 'booking' ? $('eStatus').value : undefined,
-      notify: $('eNotify').checked, resend: $('eResend').checked
-    });
+      notify: $('eNotify').checked, resend: $('eResend').checked,
+      receipt: $('eReceipt').checked && !$('eReceiptRow').classList.contains('hide'),
+      thanks: $('eThanks').checked && !$('eThanksRow').classList.contains('hide')
+    };
+    try { await api('/api/records/' + editId, 'PUT', payload); }
+    catch (e) {
+      if (!e.conflict || !confirm(e.message + '\n\nSave anyway?')) throw e;
+      await api('/api/records/' + editId, 'PUT', Object.assign({force: true}, payload));
+    }
     $('editDlg').close(); await loadAll();
     if (!$('tab-records').classList.contains('hide')) renderRecords();
     if (!$('tab-cal').classList.contains('hide')) renderCal();
@@ -648,12 +669,12 @@ async function loadTemplates() {
   try {
     const t = await api('/api/templates');
     $('tWelcome').value = t.welcome; $('tBooking').value = t.booking; $('tAnnouncement').value = t.announcement;
-    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel;
+    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel; $('tReceipt').value = t.receipt; $('tThanks').value = t.thanks;
   } catch (e) { note('tplMsg', e.message); }
 }
 $('saveTpl').onclick = async () => {
   try {
-    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value});
+    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value, receipt: $('tReceipt').value, thanks: $('tThanks').value});
     note('tplMsg', 'Messages saved.', true);
   } catch (e) { note('tplMsg', e.message); }
 };
