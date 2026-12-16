@@ -211,6 +211,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
       <label>Announcement SMS</label><textarea id="tAnnouncement"></textarea>
       <label>Reminder SMS (sent the day before)</label><textarea id="tReminder"></textarea>
       <label>Cancellation SMS</label><textarea id="tCancel"></textarea>
+      <label>Booking restored SMS</label><textarea id="tRestore"></textarea>
+      <label>Announcement cancelled SMS</label><textarea id="tCancelAnn"></textarea>
+      <label>Announcement restored SMS</label><textarea id="tRestoreAnn"></textarea>
       <label>Payment receipt SMS (also {amount} {paid} {price})</label><textarea id="tReceipt"></textarea>
       <label>Thank-you SMS (sent when a booking is completed)</label><textarea id="tThanks"></textarea>
       <button class="btn" id="saveTpl">Save messages</button>
@@ -270,7 +273,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
     <div><label>Paid (GH₵)</label><input id="ePaid" type="number" inputmode="decimal" min="0" step="0.01"></div>
   </div>
   <label>Details</label><textarea id="eDetails"></textarea>
-  <label id="eNotifyRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eNotify" style="width:auto" checked> Send the client a cancellation SMS</label>
+  <label id="eNotifyRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eNotify" style="width:auto" checked><span id="eNotifyTxt"> Send the client a cancellation SMS</span></label>
   <label id="eReceiptRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eReceipt" style="width:auto" checked> Send the client a payment receipt SMS</label>
   <label id="eThanksRow" class="hide" style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eThanks" style="width:auto" checked> Send the client a thank-you SMS</label>
   <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="eResend" style="width:auto"> Resend booking SMS after saving</label>
@@ -498,20 +501,19 @@ async function resendRec(id, kind) {
 async function cancelRec(id) {
   const r = RECS.find(x => x.id === id); if (!r) return;
   const what = r.type === 'announcement' ? 'announcement' : 'booking';
-  if (!confirm(`Cancel this ${what} for ${r.name}?`)) return;
-  const notify = confirm(`Send ${r.name} an SMS saying it was cancelled?\n\nOK = send SMS, Cancel = do not send`);
-  try { await api('/api/records/' + id, 'PUT', {status: 'cancelled', notify}); await loadAll(); renderRecords(); note('recMsg', `${what[0].toUpperCase() + what.slice(1)} cancelled.`, true); }
+  if (!confirm(`Cancel this ${what} for ${r.name}?\n\nThe client will be sent an SMS.`)) return;
+  try { await api('/api/records/' + id, 'PUT', {status: 'cancelled', notify: true}); await loadAll(); renderRecords(); note('recMsg', `${what[0].toUpperCase() + what.slice(1)} cancelled. SMS sent to ${r.name}.`, true); }
   catch (e) { note('recMsg', e.message); }
 }
 async function restoreRec(id) {
   const r = RECS.find(x => x.id === id); if (!r) return;
-  if (!confirm(`Restore this ${r.type} for ${r.name}?`)) return;
+  if (!confirm(`Restore this ${r.type} for ${r.name}?\n\nThe client will be sent an SMS.`)) return;
   try {
-    await api('/api/records/' + id, 'PUT', {status: r.type === 'announcement' ? 'completed' : 'confirmed'});
-    await loadAll(); renderRecords(); note('recMsg', 'Restored.', true);
+    await api('/api/records/' + id, 'PUT', {status: r.type === 'announcement' ? 'completed' : 'confirmed', notify: true});
+    await loadAll(); renderRecords(); note('recMsg', `Restored. SMS sent to ${r.name}.`, true);
   } catch (e) {
     if (e.conflict && confirm(e.message + '\n\nRestore anyway?')) {
-      await api('/api/records/' + id, 'PUT', {status: 'confirmed', force: true}); await loadAll(); renderRecords();
+      await api('/api/records/' + id, 'PUT', {status: 'confirmed', force: true, notify: true}); await loadAll(); renderRecords();
     } else note('recMsg', e.message);
   }
 }
@@ -521,7 +523,10 @@ async function delRec(id) {
 }
 function updateNotify() {
   const bk = !!editRec && editRec.type === 'booking';
-  show($('eNotifyRow'), !!editRec && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
+  const toCancel = !!editRec && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled';
+  const toRestore = !!editRec && editRec.status === 'cancelled' && $('eStatus').value !== 'cancelled';
+  show($('eNotifyRow'), toCancel || toRestore);
+  $('eNotifyTxt').textContent = toRestore ? ' Send the client a restored SMS' : ' Send the client a cancellation SMS';
   show($('eThanksRow'), bk && $('eStatus').value === 'completed' && editRec.status !== 'completed');
   show($('eReceiptRow'), !!editRec && Number($('ePaid').value || 0) > Number(editRec.paid || 0));
 }
@@ -694,12 +699,12 @@ async function loadTemplates() {
   try {
     const t = await api('/api/templates');
     $('tWelcome').value = t.welcome; $('tBooking').value = t.booking; $('tAnnouncement').value = t.announcement;
-    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel; $('tReceipt').value = t.receipt; $('tThanks').value = t.thanks;
+    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel; $('tReceipt').value = t.receipt; $('tRestore').value = t.restore; $('tCancelAnn').value = t.cancelAnnouncement; $('tRestoreAnn').value = t.restoreAnnouncement; $('tThanks').value = t.thanks;
   } catch (e) { note('tplMsg', e.message); }
 }
 $('saveTpl').onclick = async () => {
   try {
-    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value, receipt: $('tReceipt').value, thanks: $('tThanks').value});
+    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value, receipt: $('tReceipt').value, restore: $('tRestore').value, cancelAnnouncement: $('tCancelAnn').value, restoreAnnouncement: $('tRestoreAnn').value, thanks: $('tThanks').value});
     note('tplMsg', 'Messages saved.', true);
   } catch (e) { note('tplMsg', e.message); }
 };
