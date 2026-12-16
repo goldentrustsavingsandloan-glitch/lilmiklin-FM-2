@@ -152,6 +152,7 @@ const DEFAULT_TEMPLATES = {
   announcement: 'Hello {name}, we have received your announcement request. Lilmiklin FM will contact you soon. Details: {details}',
   reminder: 'Hello {name}, a reminder from Lilmiklin FM about your booking on {date} at {time}. Details: {details}',
   cancel: 'Hello {name}, your Lilmiklin FM booking for {date} at {time} has been cancelled. Please contact us to rebook.',
+  cancelAnnouncement: 'Hello {name}, your Lilmiklin FM announcement request has been cancelled. Please contact us if this is a mistake.',
   receipt: 'Hello {name}, we received your payment of GHS {amount} for Lilmiklin FM. Total paid: GHS {paid} of GHS {price}. Balance: GHS {balance}. Thank you!',
   thanks: 'Hello {name}, thank you for choosing Lilmiklin FM. We hope to serve you again soon!',
 };
@@ -184,7 +185,7 @@ function normRecord(r) {
   r.price = money(r.price);
   r.paid = money(r.paid);
   if (r.type === 'announcement') {
-    r.status = 'completed';
+    r.status = r.status === 'cancelled' ? 'cancelled' : 'completed';
   } else if (!STATUSES.includes(r.status)) {
     r.status = 'confirmed';
   }
@@ -993,6 +994,10 @@ async function api(req, res, p, m) {
       r.status = b.status;
     }
 
+    if (r.type === 'announcement' && (b.status === 'cancelled' || b.status === 'completed')) {
+      r.status = b.status;
+    }
+
     // A new date or time means the client should get a fresh reminder.
     if (r.date !== before.date || r.time !== before.time) r.reminderSent = false;
 
@@ -1002,7 +1007,7 @@ async function api(req, res, p, m) {
     const cancelled = r.status === 'cancelled' && before.status !== 'cancelled';
 
     if (cancelled && b.notify) {
-      await sendFor(r, ['cancel']);
+      await sendFor(r, [r.type === 'announcement' ? 'cancelAnnouncement' : 'cancel']);
     }
 
     const added = money(r.paid) - before.paid;
@@ -1019,7 +1024,7 @@ async function api(req, res, p, m) {
     }
 
     addLog(user, cancelled
-      ? `Cancelled booking for ${r.name}.`
+      ? `Cancelled ${r.type} for ${r.name}.`
       : `Edited ${r.type} for ${r.name}${r.status !== before.status ? ' (status: ' + r.status + ')' : ''}.`);
 
     await save();
@@ -1047,7 +1052,7 @@ async function api(req, res, p, m) {
     const b = await readBody(req);
     const kind = String(b.kind || (r.type === 'announcement' ? 'announcement' : 'booking'));
 
-    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'receipt', 'thanks'].includes(kind)) {
+    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'cancelAnnouncement', 'receipt', 'thanks'].includes(kind)) {
       return json(res, 400, { error: 'Invalid SMS type.' });
     }
 
