@@ -230,36 +230,37 @@ const tomorrowStr = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10
 
 // ---------- Sessions ----------
 
-const sessions = new Map();
+// Login tokens are signed, so they keep working after the server restarts or wakes up.
+const SESSION_SECRET = process.env.SESSION_SECRET ||
+  crypto.createHash('sha256').update('lfm-session:' + (process.env.DATABASE_URL || 'local')).digest('hex');
+const revoked = new Set();
+
+const sign = (text) => crypto.createHmac('sha256', SESSION_SECRET).update(text).digest('hex').slice(0, 40);
 
 function newSession(u) {
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, {
-    userId: u.id,
-    exp: Date.now() + SESSION_DAYS * 864e5,
-  });
-  return token;
+  const exp = Date.now() + SESSION_DAYS * 864e5;
+  const body = `${u.id}.${u.sv || 0}.${exp}`;
+  return `${body}.${sign(body)}`;
 }
 
 function killSessions(userId, except) {
-  for (const [token, session] of sessions) {
-    if (session.userId === userId && token !== except) {
-      sessions.delete(token);
-    }
-  }
+  const u = findById(userId);
+  if (u) u.sv = (u.sv || 0) + 1;
 }
 
 function authUser(req) {
-  const token = (req.headers.authorization || '').replace('Bearer ', '');
-  const session = sessions.get(token);
+  const token = (req.headers.authorization || '').replace('Bearer ', '').trim();
+  const parts = token.split('.');
+  if (parts.length !== 4 || revoked.has(token)) return null;
 
-  if (!session || session.exp < Date.now()) {
-    if (token) sessions.delete(token);
-    return null;
-  }
+  const [id, sv, exp, sig] = parts;
+  const expected = sign(`${id}.${sv}.${exp}`);
+  const a = Buffer.from(sig), b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  if (Number(exp) < Date.now()) return null;
 
-  const user = findById(session.userId);
-  if (!user || !user.active) return null;
+  const user = findById(id);
+  if (!user || !user.active || (user.sv || 0) !== Number(sv)) return null;
 
   return { user, token };
 }
@@ -692,7 +693,7 @@ async function api(req, res, p, m) {
   }
 
   if (p === '/api/logout' && m === 'POST') {
-    sessions.delete(auth.token);
+    revoked.add(auth.token);
     return json(res, 200, { ok: true });
   }
 
@@ -1026,7 +1027,7 @@ async function api(req, res, p, m) {
     }
 
     addLog(null, `Backup restored by ${user.name}.`);
-    sessions.clear();
+    db.users.forEach((x) => { x.sv = (x.sv || 0) + 1; });
     await save();
     return json(res, 200, { ok: true });
   }
