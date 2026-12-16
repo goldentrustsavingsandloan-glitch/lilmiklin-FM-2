@@ -79,6 +79,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
 .logoimg{background:url(/logo.jpg) center/cover no-repeat,url(/logo.png) center/cover no-repeat,#fff;border-radius:50%;flex:none}
 .brand .logoimg{width:40px;height:40px}
 .loginLogo{display:block;width:150px;height:150px;margin:4px auto 10px}
+@media print{body *{visibility:hidden}#rcptDlg,#rcptDlg *{visibility:visible}#rcptDlg{position:absolute;left:0;top:0;width:100%;box-shadow:none}#rcptDlg .btn{display:none}}
 </style>
 </head>
 <body>
@@ -144,6 +145,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
         <label>Status</label>
         <select id="rStatus"><option value="confirmed">Confirmed</option><option value="pending">Pending</option></select>
       </div>
+      <div id="repRow">
+        <div class="row2">
+          <div><label>Repeat</label><select id="rRepeat"><option value="">Does not repeat</option><option value="weekly">Every week</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Every month</option></select></div>
+          <div><label>Times in total</label><input id="rCount" type="number" inputmode="numeric" min="2" max="12" value="4"></div>
+        </div>
+      </div>
       <label>Details</label><textarea id="rDetails"></textarea>
       <button class="btn" id="saveRec">Save &amp; send SMS</button>
       <p class="mut">A welcome SMS and a confirmation SMS are sent automatically. Clients also get a reminder SMS the day before.</p>
@@ -153,6 +160,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
     <div id="tab-records" class="card hide">
       <h3>Records</h3>
       <input id="search" placeholder="Search name, phone, details…">
+      <div class="row2" style="margin-top:8px">
+        <div><label style="margin:0 0 4px;font-size:13px">From date</label><input id="fFrom" type="date"></div>
+        <div><label style="margin:0 0 4px;font-size:13px">To date</label><input id="fTo" type="date"></div>
+      </div>
       <select id="fStatus" style="margin-top:8px">
         <option value="">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option>
         <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="announcement">Announcements</option>
@@ -196,6 +207,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
         <option value="30">Last 30 days</option><option value="year">This year</option><option value="all">All time</option>
       </select>
       <div class="grid" id="repStats" style="margin-top:12px"></div>
+      <h3 style="margin-top:16px">Unpaid balances</h3>
+      <div id="repOwing"></div>
       <h3 style="margin-top:16px">By staff member</h3>
       <div id="repStaff"></div>
       <button class="btn" id="repCsv">Download Excel (CSV) file</button>
@@ -214,6 +227,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
       <label>Booking restored SMS</label><textarea id="tRestore"></textarea>
       <label>Announcement cancelled SMS</label><textarea id="tCancelAnn"></textarea>
       <label>Announcement restored SMS</label><textarea id="tRestoreAnn"></textarea>
+      <label>Balance reminder SMS (for clients who still owe)</label><textarea id="tBalance"></textarea>
       <label>Payment receipt SMS (also {amount} {paid} {price})</label><textarea id="tReceipt"></textarea>
       <label>Thank-you SMS (sent when a booking is completed)</label><textarea id="tThanks"></textarea>
       <button class="btn" id="saveTpl">Save messages</button>
@@ -254,6 +268,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
     </div>
   </section>
 </main>
+
+<dialog id="rcptDlg">
+  <div id="rcptBody"></div>
+  <button class="btn" id="rcptPrint">Print / Save as PDF</button>
+  <button class="btn" id="rcptWa" style="background:#1b7f3b">Send on WhatsApp</button>
+  <button class="btn alt" id="rcptClose">Close</button>
+</dialog>
 
 <dialog id="editDlg">
   <h3>Edit record</h3>
@@ -436,9 +457,10 @@ function renderDash() {
 // ---------- New ----------
 function newFormMode() {
   const b = $('rType').value === 'booking';
-  show($('dtRow'), b); show($('payRow'), b);
+  show($('dtRow'), b); show($('payRow'), b); show($('repRow'), b); $('rCount').parentElement.classList.toggle('hide', !$('rRepeat').value);
 }
 $('rType').onchange = newFormMode;
+$('rRepeat').onchange = newFormMode;
 $('saveRec').onclick = async () => {
   note('newMsg', '');
   const btn = $('saveRec'); btn.disabled = true;
@@ -446,7 +468,8 @@ $('saveRec').onclick = async () => {
     const payload = {
       type: $('rType').value, name: $('rName').value, phone: $('rPhone').value,
       date: $('rDate').value, time: $('rTime').value, details: $('rDetails').value,
-      price: $('rPrice').value, paid: $('rPaid').value, status: $('rStatus').value
+      price: $('rPrice').value, paid: $('rPaid').value, status: $('rStatus').value,
+      repeat: $('rType').value === 'booking' ? $('rRepeat').value : '', count: $('rCount').value
     };
     let r;
     try { r = await api('/api/records', 'POST', payload); }
@@ -455,8 +478,8 @@ $('saveRec').onclick = async () => {
       r = await api('/api/records', 'POST', Object.assign({force: true}, payload));
     }
     const failed = (r.sms || []).filter(s => s.status !== 'sent').length;
-    note('newMsg', failed ? `Saved, but ${failed} SMS failed to send.` : 'Saved. SMS sent.', !failed);
-    ['rName', 'rPhone', 'rDate', 'rTime', 'rDetails', 'rPrice', 'rPaid'].forEach(i => $(i).value = '');
+    note('newMsg', failed ? `Saved, but ${failed} SMS failed to send.` : (payload.repeat ? `Saved ${payload.count} bookings. SMS sent for the first one.` : 'Saved. SMS sent.'), !failed);
+    ['rName', 'rPhone', 'rDate', 'rTime', 'rDetails', 'rPrice', 'rPaid'].forEach(i => $(i).value = ''); $('rRepeat').value = ''; newFormMode();
   } catch (e) { note('newMsg', e.message); }
   btn.disabled = false;
 };
@@ -468,9 +491,11 @@ function newFor(name, phone) {
 // ---------- Records ----------
 $('search').oninput = renderRecords;
 $('fStatus').onchange = renderRecords;
+$('fFrom').onchange = renderRecords; $('fTo').onchange = renderRecords;
 function renderRecords() {
-  const q = $('search').value.toLowerCase(), f = $('fStatus').value;
+  const q = $('search').value.toLowerCase(), f = $('fStatus').value, from = $('fFrom').value, to = $('fTo').value;
   const list = RECS.filter(r => {
+    if ((from || to) && (!r.date || (from && r.date < from) || (to && r.date > to))) return false;
     if (f === 'announcement' && r.type !== 'announcement') return false;
     if (f && f !== 'announcement' && r.status !== f) return false;
     return !q || [r.name, r.phone, r.details, r.date, r.status].some(v => String(v || '').toLowerCase().includes(q));
@@ -486,6 +511,7 @@ function renderRecords() {
       <div class="mut">${last || 'No SMS sent'} · by ${esc(r.createdBy || '')}</div>
       <button class="sm" onclick="resendRec('${r.id}','${r.type === 'announcement' ? 'announcement' : 'booking'}')">Resend SMS</button>
       <button class="sm" onclick="openEdit('${r.id}')">Edit</button>
+      ${r.type === 'booking' ? `<button class="sm" onclick="openReceipt('${r.id}')">Receipt</button>` : ''}
       ${r.status === 'cancelled'
         ? `<button class="sm" onclick="restoreRec('${r.id}')">Restore</button>`
         : `<button class="sm danger" onclick="cancelRec('${r.id}')">Cancel ${r.type === 'announcement' ? 'announcement' : 'booking'}</button>`}
@@ -517,6 +543,33 @@ async function restoreRec(id) {
     } else note('recMsg', e.message);
   }
 }
+let rcptRec = null;
+function openReceipt(id) {
+  const r = RECS.find(x => x.id === id); if (!r) return;
+  rcptRec = r;
+  $('rcptBody').innerHTML = `<div style="text-align:center"><span class="logoimg" style="display:block;width:90px;height:90px;margin:0 auto 6px"></span>
+    <h3 style="margin:0">Lilmiklin FM</h3><div class="mut">Payment receipt</div></div>
+    <table style="margin-top:12px">
+      <tr><td>Receipt no.</td><td><b>${esc(r.id.slice(0, 8).toUpperCase())}</b></td></tr>
+      <tr><td>Client</td><td>${esc(r.name)}</td></tr>
+      <tr><td>Phone</td><td>${esc(r.phone)}</td></tr>
+      <tr><td>Booking</td><td>${esc(r.date || '')} ${esc(r.time || '')}</td></tr>
+      ${r.details ? `<tr><td>Details</td><td>${esc(r.details)}</td></tr>` : ''}
+      <tr><td>Total price</td><td>${gh(r.price)}</td></tr>
+      <tr><td>Amount paid</td><td><b>${gh(r.paid)}</b></td></tr>
+      <tr><td>Balance</td><td><b style="color:${owed(r) ? 'var(--red)' : 'var(--ok)'}">${owed(r) ? gh(owed(r)) : 'Fully paid'}</b></td></tr>
+      <tr><td>Issued</td><td>${esc(new Date().toLocaleDateString('en-GB'))} by ${esc(me.name)}</td></tr>
+    </table><p class="mut" style="text-align:center">Thank you for choosing Lilmiklin FM.</p>`;
+  $('rcptDlg').showModal();
+}
+$('rcptClose').onclick = () => $('rcptDlg').close();
+$('rcptPrint').onclick = () => window.print();
+$('rcptWa').onclick = () => {
+  const r = rcptRec; if (!r) return;
+  const num = '233' + String(r.phone).replace(/^0/, '');
+  const text = `Lilmiklin FM receipt\nName: ${r.name}\nBooking: ${r.date || ''} ${r.time || ''}\nTotal: GHS ${(Number(r.price) || 0).toFixed(2)}\nPaid: GHS ${(Number(r.paid) || 0).toFixed(2)}\nBalance: GHS ${owed(r).toFixed(2)}\nThank you for choosing Lilmiklin FM.`;
+  window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank');
+};
 async function delRec(id) {
   if (!confirm('Delete this record?')) return;
   try { await api('/api/records/' + id, 'DELETE'); await loadAll(); renderRecords(); } catch (e) { note('recMsg', e.message); }
@@ -681,9 +734,38 @@ function renderReports() {
     stat(c('confirmed') + c('pending'), 'Upcoming / open') + stat(c('completed'), 'Completed') + stat(c('cancelled'), 'Cancelled') +
     stat(gh(value), 'Booked value') + stat(gh(paid), 'Collected') + stat(gh(Math.max(0, value - paid)), 'Still owed');
   const by = {};
-  list.forEach(r => { by[r.createdBy || 'Unknown'] = (by[r.createdBy || 'Unknown'] || 0) + 1; });
-  $('repStaff').innerHTML = '<table><tr><th>Staff</th><th>Entries</th></tr>' +
-    Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') + '</table>';
+  list.forEach(r => {
+    const k = r.createdBy || 'Unknown';
+    const x = by[k] || (by[k] = {n: 0, b: 0, done: 0, paid: 0});
+    x.n++; if (r.type === 'booking') x.b++; if (r.status === 'completed' && r.type === 'booking') x.done++;
+    if (r.status !== 'cancelled') x.paid += Number(r.paid) || 0;
+  });
+  $('repStaff').innerHTML = '<table><tr><th>Staff</th><th>Entries</th><th>Bookings</th><th>Done</th><th>Collected</th></tr>' +
+    Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.b}</td><td>${v.done}</td><td>${gh(v.paid)}</td></tr>`).join('') + '</table>';
+  renderOwing();
+}
+function owingList() {
+  return RECS.filter(r => r.type === 'booking' && r.status !== 'cancelled' && owed(r) > 0).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+}
+function renderOwing() {
+  const l = owingList(), total = l.reduce((s, r) => s + owed(r), 0);
+  $('repOwing').innerHTML = l.length
+    ? `<div class="mut">${l.length} client${l.length === 1 ? ' owes' : 's owe'} ${gh(total)} in total.</div>` +
+      l.slice(0, 50).map(r => `<div class="rec"><b>${esc(r.name)}</b> <span class="mut">${esc(r.date || '')}</span><br>Owes <b style="color:var(--red)">${gh(owed(r))}</b>
+        <button class="sm" onclick="remindOne('${r.id}')">Send reminder</button></div>`).join('') +
+      (l.length > 50 ? `<div class="mut">Showing the first 50.</div>` : '') +
+      `<button class="btn alt" id="remindAll">Remind all (${Math.min(l.length, 100)}) by SMS</button>`
+    : '<p class="mut">Nobody owes money. 🎉</p>';
+  const b = $('remindAll'); if (b) b.onclick = () => sendOwing(l.slice(0, 100).map(r => r.id), `all ${Math.min(l.length, 100)} clients`);
+}
+function remindOne(id) { const r = RECS.find(x => x.id === id); sendOwing([id], r ? r.name : 'this client'); }
+async function sendOwing(ids, who) {
+  if (!confirm(`Send a balance reminder SMS to ${who}?`)) return;
+  try {
+    const d = await api('/api/owing/send', 'POST', {ids});
+    alert(`Sent: ${d.sent}${d.failed ? ', failed: ' + d.failed : ''}`);
+    await loadAll();
+  } catch (e) { alert(e.message); }
 }
 $('repCsv').onclick = () => {
   const rows = [['Date', 'Time', 'Type', 'Name', 'Phone', 'Status', 'Price', 'Paid', 'Balance', 'Details', 'Created by', 'Created at']];
@@ -699,12 +781,12 @@ async function loadTemplates() {
   try {
     const t = await api('/api/templates');
     $('tWelcome').value = t.welcome; $('tBooking').value = t.booking; $('tAnnouncement').value = t.announcement;
-    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel; $('tReceipt').value = t.receipt; $('tRestore').value = t.restore; $('tCancelAnn').value = t.cancelAnnouncement; $('tRestoreAnn').value = t.restoreAnnouncement; $('tThanks').value = t.thanks;
+    $('tReminder').value = t.reminder; $('tCancel').value = t.cancel; $('tReceipt').value = t.receipt; $('tBalance').value = t.balanceReminder; $('tRestore').value = t.restore; $('tCancelAnn').value = t.cancelAnnouncement; $('tRestoreAnn').value = t.restoreAnnouncement; $('tThanks').value = t.thanks;
   } catch (e) { note('tplMsg', e.message); }
 }
 $('saveTpl').onclick = async () => {
   try {
-    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value, receipt: $('tReceipt').value, restore: $('tRestore').value, cancelAnnouncement: $('tCancelAnn').value, restoreAnnouncement: $('tRestoreAnn').value, thanks: $('tThanks').value});
+    await api('/api/templates', 'PUT', {welcome: $('tWelcome').value, booking: $('tBooking').value, announcement: $('tAnnouncement').value, reminder: $('tReminder').value, cancel: $('tCancel').value, receipt: $('tReceipt').value, balanceReminder: $('tBalance').value, restore: $('tRestore').value, cancelAnnouncement: $('tCancelAnn').value, restoreAnnouncement: $('tRestoreAnn').value, thanks: $('tThanks').value});
     note('tplMsg', 'Messages saved.', true);
   } catch (e) { note('tplMsg', e.message); }
 };
