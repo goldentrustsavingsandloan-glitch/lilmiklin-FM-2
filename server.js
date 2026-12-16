@@ -152,6 +152,8 @@ const DEFAULT_TEMPLATES = {
   announcement: 'Hello {name}, we have received your announcement request. Lilmiklin FM will contact you soon. Details: {details}',
   reminder: 'Hello {name}, a reminder from Lilmiklin FM about your booking on {date} at {time}. Details: {details}',
   cancel: 'Hello {name}, your Lilmiklin FM booking for {date} at {time} has been cancelled. Please contact us to rebook.',
+  receipt: 'Hello {name}, we received your payment of GHS {amount} for Lilmiklin FM. Total paid: GHS {paid} of GHS {price}. Balance: GHS {balance}. Thank you!',
+  thanks: 'Hello {name}, thank you for choosing Lilmiklin FM. We hope to serve you again soon!',
 };
 
 if (!process.env.DATABASE_URL) {
@@ -532,11 +534,20 @@ const json = (res, code, data) => {
 const fill = (template, values) =>
   String(template || '').replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
 
-async function sendFor(record, kinds) {
+// Finds another active booking at the same date and time.
+function findClash(id, date, time) {
+  if (!date || !time) return null;
+  return db.records.find(x =>
+    x.id !== id && x.type === 'booking' && x.date === date && x.time === time &&
+    x.status !== 'cancelled' && x.status !== 'completed'
+  ) || null;
+}
+
+async function sendFor(record, kinds, extra) {
   for (const kind of kinds) {
     const values = Object.assign({}, record, {
       balance: Math.max(0, money(record.price) - money(record.paid)),
-    });
+    }, extra || {});
     const result = await sendSms(record.phone, fill(db.templates[kind], values));
     record.sms.push({
       kind,
@@ -630,6 +641,58 @@ async function runReminders() {
     console.error('Reminder error:', error.message);
   } finally {
     remindersRunning = false;
+  }
+}
+
+// ---------- Daily summary to admins ----------
+
+let summaryRunning = false;
+
+async function runDailySummary() {
+  if (process.env.SUMMARY === 'off' || summaryRunning) return;
+
+  const hour = new Date().getUTCHours();
+  if (hour < 7 || hour >= 20) return;
+
+  const today = todayStr();
+  if (db.lastSummary === today) return;
+
+  summaryRunning = true;
+
+  try {
+    const active = r => r.type === 'booking' && r.status !== 'cancelled';
+    const todays = db.records.filter(r => active(r) && r.date === today).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const tomorrow = db.records.filter(r => active(r) && r.date === tomorrowStr()).length;
+    const pending = db.records.filter(r => r.type === 'booking' && r.status === 'pending').length;
+    const owed = db.records
+      .filter(r => r.type === 'booking' && r.status !== 'cancelled')
+      .reduce((sum, r) => sum + Math.max(0, money(r.price) - money(r.paid)), 0);
+    const bal = await getSmsBalance();
+
+    const parts = [
+      `Lilmiklin FM ${today}: ${todays.length} booking${todays.length === 1 ? '' : 's'} today` +
+        (todays[0] && todays[0].time ? ` (first at ${todays[0].time})` : ''),
+      `${tomorrow} tomorrow`,
+      `${pending} pending`,
+      `GHS ${owed.toFixed(2)} still owed`,
+    ];
+    if (bal && bal.balance !== undefined) parts.push(`SMS credits: ${bal.balance}`);
+
+    const text = parts.join(', ') + '.';
+
+    for (const u of db.users) {
+      if (u.role === 'admin' && u.active && validPhone(u.phone)) {
+        await sendSms(u.phone, text);
+      }
+    }
+
+    db.lastSummary = today;
+    addLog(null, 'Daily summary SMS sent to admins.');
+    await save();
+  } catch (error) {
+    console.error('Summary error:', error.message);
+  } finally {
+    summaryRunning = false;
   }
 }
 
@@ -854,6 +917,13 @@ async function api(req, res, p, m) {
 
     const type = b.type === 'announcement' ? 'announcement' : 'booking';
 
+    if (type === 'booking' && !b.force) {
+      const clash = findClash(null, String(b.date || ''), String(b.time || ''));
+      if (clash) {
+        return json(res, 409, { conflict: true, error: `${clash.name} already has a booking on ${clash.date} at ${clash.time}.` });
+      }
+    }
+
     const r = {
       id: crypto.randomUUID(),
       name: String(b.name).trim(),
@@ -890,7 +960,20 @@ async function api(req, res, p, m) {
     if (!r) return json(res, 404, { error: 'Record not found.' });
 
     const b = await readBody(req);
-    const before = { status: r.status, date: r.date, time: r.time };
+    const before = { status: r.status, date: r.date, time: r.time, paid: money(r.paid) };
+
+    if (r.type === 'booking' && !b.force) {
+      const nextStatus = STATUSES.includes(b.status) ? b.status : r.status;
+      const nextDate = b.date !== undefined ? String(b.date) : r.date;
+      const nextTime = b.time !== undefined ? String(b.time) : r.time;
+      const moved = nextDate !== r.date || nextTime !== r.time || (r.status === 'cancelled' && nextStatus !== 'cancelled');
+      if (moved && nextStatus !== 'cancelled' && nextStatus !== 'completed') {
+        const clash = findClash(r.id, nextDate, nextTime);
+        if (clash) {
+          return json(res, 409, { conflict: true, error: `${clash.name} already has a booking on ${clash.date} at ${clash.time}.` });
+        }
+      }
+    }
 
     if (b.name !== undefined) r.name = String(b.name).trim();
 
@@ -920,6 +1003,15 @@ async function api(req, res, p, m) {
 
     if (cancelled && b.notify) {
       await sendFor(r, ['cancel']);
+    }
+
+    const added = money(r.paid) - before.paid;
+    if (added > 0 && b.receipt) {
+      await sendFor(r, ['receipt'], { amount: money(added).toFixed(2) });
+    }
+
+    if (r.type === 'booking' && r.status === 'completed' && before.status !== 'completed' && b.thanks) {
+      await sendFor(r, ['thanks']);
     }
 
     if (b.resend) {
@@ -955,11 +1047,11 @@ async function api(req, res, p, m) {
     const b = await readBody(req);
     const kind = String(b.kind || (r.type === 'announcement' ? 'announcement' : 'booking'));
 
-    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel'].includes(kind)) {
+    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'receipt', 'thanks'].includes(kind)) {
       return json(res, 400, { error: 'Invalid SMS type.' });
     }
 
-    await sendFor(r, [kind]);
+    await sendFor(r, [kind], { amount: money(r.paid).toFixed(2) });
     addLog(user, `Resent ${kind} SMS to ${r.name}.`);
     await save();
     return json(res, 200, r);
@@ -1212,6 +1304,9 @@ async function start() {
       setTimeout(runReminders, 30 * 1000);
       setInterval(runReminders, 15 * 60 * 1000);
     }
+
+    setTimeout(runDailySummary, 45 * 1000);
+    setInterval(runDailySummary, 15 * 60 * 1000);
   } catch (error) {
     console.error('Application startup failed:', error);
     process.exit(1);
