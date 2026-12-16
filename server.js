@@ -153,6 +153,8 @@ const DEFAULT_TEMPLATES = {
   reminder: 'Hello {name}, a reminder from Lilmiklin FM about your booking on {date} at {time}. Details: {details}',
   cancel: 'Hello {name}, your Lilmiklin FM booking for {date} at {time} has been cancelled. Please contact us to rebook.',
   cancelAnnouncement: 'Hello {name}, your Lilmiklin FM announcement request has been cancelled. Please contact us if this is a mistake.',
+  restore: 'Hello {name}, good news! Your Lilmiklin FM booking for {date} at {time} has been restored and is confirmed. Details: {details}',
+  restoreAnnouncement: 'Hello {name}, your Lilmiklin FM announcement request has been restored. We will contact you soon. Details: {details}',
   receipt: 'Hello {name}, we received your payment of GHS {amount} for Lilmiklin FM. Total paid: GHS {paid} of GHS {price}. Balance: GHS {balance}. Thank you!',
   thanks: 'Hello {name}, thank you for choosing Lilmiklin FM. We hope to serve you again soon!',
 };
@@ -1006,7 +1008,9 @@ async function api(req, res, p, m) {
 
     const cancelled = r.status === 'cancelled' && before.status !== 'cancelled';
 
-    if (cancelled && b.notify) {
+    const restored = before.status === 'cancelled' && r.status !== 'cancelled';
+
+    if (cancelled && b.notify !== false) {
       await sendFor(r, [r.type === 'announcement' ? 'cancelAnnouncement' : 'cancel']);
     }
 
@@ -1019,12 +1023,17 @@ async function api(req, res, p, m) {
       await sendFor(r, ['thanks']);
     }
 
+    if (restored && b.notify !== false) {
+      await sendFor(r, [r.type === 'announcement' ? 'restoreAnnouncement' : 'restore']);
+    }
+
     if (b.resend) {
       await sendFor(r, [r.type === 'announcement' ? 'announcement' : 'booking']);
     }
 
     addLog(user, cancelled
       ? `Cancelled ${r.type} for ${r.name}.`
+      : restored ? `Restored ${r.type} for ${r.name}.`
       : `Edited ${r.type} for ${r.name}${r.status !== before.status ? ' (status: ' + r.status + ')' : ''}.`);
 
     await save();
@@ -1052,7 +1061,7 @@ async function api(req, res, p, m) {
     const b = await readBody(req);
     const kind = String(b.kind || (r.type === 'announcement' ? 'announcement' : 'booking'));
 
-    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'cancelAnnouncement', 'receipt', 'thanks'].includes(kind)) {
+    if (!['welcome', 'booking', 'announcement', 'reminder', 'cancel', 'cancelAnnouncement', 'restore', 'restoreAnnouncement', 'receipt', 'thanks'].includes(kind)) {
       return json(res, 400, { error: 'Invalid SMS type.' });
     }
 
