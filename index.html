@@ -85,7 +85,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);border-colo
 <body>
 <header>
   <span class="brand"><span class="logoimg" role="img" aria-label="Lilmiklin FM logo"></span><span>Lilmiklin FM</span></span>
-  <span id="topRight" class="hide" style="display:flex;align-items:center;gap:10px"><span class="who" id="who"></span><button id="logoutBtn">Log out</button></span>
+  <span id="topRight" class="hide" style="display:flex;align-items:center;gap:10px"><span id="syncState" style="font-size:11px;max-width:112px;text-align:right">Online</span><span class="who" id="who"></span><button id="logoutBtn">Log out</button></span>
 </header>
 
 <main>
@@ -327,18 +327,55 @@ const owed = r => Math.max(0, (Number(r.price) || 0) - (Number(r.paid) || 0));
 const byWhen = (a, b) => ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || ''));
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-async function api(path, method = 'GET', body) {
-  const r = await fetch(path, {
-    method,
-    headers: Object.assign({'Content-Type': 'application/json'}, token ? {Authorization: 'Bearer ' + token} : {}),
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && token && path !== '/api/login') { localLogout(); throw new Error('Please log in again.'); }
-  if (!r.ok) { const err = new Error(d.error || 'Something went wrong.'); err.conflict = !!d.conflict; throw err; }
-  return d;
+// Offline-first local records and ordered synchronisation queue (IndexedDB).
+const OFFLINE_DB='lilmiklin-offline-v1'; let offlineDbPromise;
+function offlineDB(){if(offlineDbPromise)return offlineDbPromise;offlineDbPromise=new Promise((resolve,reject)=>{const q=indexedDB.open(OFFLINE_DB,1);q.onupgradeneeded=()=>{const d=q.result;if(!d.objectStoreNames.contains('records'))d.createObjectStore('records',{keyPath:'id'});if(!d.objectStoreNames.contains('queue'))d.createObjectStore('queue',{keyPath:'qid',autoIncrement:true});};q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});return offlineDbPromise;}
+async function idbAll(name){const d=await offlineDB();return new Promise((resolve,reject)=>{const q=d.transaction(name).objectStore(name).getAll();q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);});}
+async function idbPut(name,value){const d=await offlineDB();return new Promise((resolve,reject)=>{const tx=d.transaction(name,'readwrite');tx.objectStore(name).put(value);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+async function idbDelete(name,key){const d=await offlineDB();return new Promise((resolve,reject)=>{const tx=d.transaction(name,'readwrite');tx.objectStore(name).delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+async function cacheRecords(list){const [existing,queue]=await Promise.all([idbAll('records'),idbAll('queue')]);const localById=new Map(existing.filter(x=>x.offlinePending).map(x=>[x.id,x]));const deleted=new Set(queue.filter(x=>x.kind==='delete').map(x=>x.recordId));const merged=(list||[]).filter(x=>!deleted.has(x.id)).map(x=>localById.get(x.id)||x);for(const x of existing){if(x.id.startsWith('offline-')&&x.offlinePending&&!merged.some(y=>y.id===x.id))merged.push(x);}const d=await offlineDB();return new Promise((resolve,reject)=>{const tx=d.transaction('records','readwrite'),st=tx.objectStore('records');st.clear();merged.forEach(x=>st.put(x));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+async function localRecords(){return (await idbAll('records')).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));}
+function syncLabel(t){const e=$('syncState');if(e)e.textContent=t;}
+async function api(path,method='GET',body){
+ let response;
+ try{response=await fetch(path,{method,headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:body?JSON.stringify(body):undefined});}
+ catch(networkError){return offlineApi(path,method,body,networkError);}
+ const data=await response.json().catch(()=>({}));
+ if(response.status===401&&token&&path!=='/api/login'){localLogout();throw new Error('Please log in again.');}
+ if(!response.ok){const err=new Error(data.error||'Something went wrong.');err.conflict=!!data.conflict;throw err;}
+ if(path==='/api/records'&&method==='GET')await cacheRecords(data);
+ return data;
 }
-async function loadAll() { RECS = await api('/api/records'); return RECS; }
+async function offlineApi(path,method,body,networkError){
+ if(path==='/api/records'&&method==='GET')return await localRecords();
+ if(path==='/api/records'&&method==='POST'){
+  const payload=Object.assign({},body||{});payload.clientMutationId=payload.clientMutationId||('lfm-'+crypto.randomUUID());
+  const id='offline-'+crypto.randomUUID();const rec={id,name:String(payload.name||'').trim(),phone:String(payload.phone||''),type:payload.type==='announcement'?'announcement':'booking',date:String(payload.date||''),time:String(payload.time||''),details:String(payload.details||''),status:payload.type==='announcement'?'completed':(payload.status||'confirmed'),price:Number(payload.price)||0,paid:Number(payload.paid)||0,createdAt:new Date().toISOString(),createdBy:me?.name||'Offline staff',sms:[],offlinePending:true};
+  await idbPut('records',rec);await idbPut('queue',{kind:'create',localId:id,payload});syncLabel('Offline · pending');return rec;
+ }
+ const match=path.match(/^\/api\/records\/([^/]+)$/);
+ if(match&&method==='PUT'){
+  const id=decodeURIComponent(match[1]),list=await localRecords(),rec=list.find(x=>x.id===id);if(!rec)throw networkError;
+  if(id.startsWith('offline-')){const q=(await idbAll('queue')).find(x=>x.kind==='create'&&x.localId===id);if(q){q.payload=Object.assign({},q.payload,body||{});await idbPut('queue',q);}}
+  else await idbPut('queue',{kind:'update',recordId:id,payload:body||{}});
+  Object.assign(rec,body||{},{offlinePending:true,updatedAt:new Date().toISOString()});await idbPut('records',rec);syncLabel('Offline · pending');return rec;
+ }
+ if(match&&method==='DELETE'){
+  const id=decodeURIComponent(match[1]);if(id.startsWith('offline-')){const q=(await idbAll('queue')).find(x=>x.kind==='create'&&x.localId===id);if(q)await idbDelete('queue',q.qid);}else await idbPut('queue',{kind:'delete',recordId:id});await idbDelete('records',id);syncLabel('Offline · pending');return {ok:true,offline:true};
+ }
+ throw networkError;
+}
+async function syncPending(){if(!navigator.onLine||!token)return;let queue=(await idbAll('queue')).sort((a,b)=>a.qid-b.qid);if(!queue.length){syncLabel('Online · synced');return;}syncLabel('Syncing '+queue.length+'…');
+ for(const q of queue){try{
+  if(q.kind==='create'){const saved=await api('/api/records','POST',q.payload);const current=await localRecords();if(current.some(x=>x.id===q.localId)){await idbDelete('records',q.localId);await idbPut('records',Object.assign({},saved,{offlinePending:false}));}}
+  else if(q.kind==='update'){const saved=await api('/api/records/'+encodeURIComponent(q.recordId),'PUT',q.payload);await idbPut('records',Object.assign({},saved,{offlinePending:false}));}
+  else if(q.kind==='delete'){await api('/api/records/'+encodeURIComponent(q.recordId),'DELETE');await idbDelete('records',q.recordId);}
+  await idbDelete('queue',q.qid);
+ }catch(err){syncLabel('Sync paused · pending');return;}}
+ try{RECS=await api('/api/records');}catch{}syncLabel('Online · synced');if(!$('tab-records').classList.contains('hide'))renderRecords();if(!$('tab-dash').classList.contains('hide'))renderDash();
+}
+window.addEventListener('online',syncPending);window.addEventListener('offline',()=>syncLabel('Offline mode'));
+async function loadAll(){RECS=await api('/api/records');return RECS;}
 
 // ---------- Login ----------
 function startCooldown() {
@@ -374,12 +411,12 @@ $('loginBtn').onclick = async () => {
   try {
     const d = await api('/api/login', 'POST', {phone: $('phone').value.trim(), code: $('code').value.trim()});
     token = d.token; localStorage.setItem('lfm_token', token);
-    me = d.user; enterApp();
+    me = d.user; localStorage.setItem('lfm_user', JSON.stringify(me)); enterApp();
   } catch (e) { note('loginMsg', e.message); }
   btn.disabled = false;
 };
 function localLogout() {
-  token = ''; me = null; RECS = []; localStorage.removeItem('lfm_token');
+  token = ''; me = null; RECS = []; localStorage.removeItem('lfm_token'); localStorage.removeItem('lfm_user');
   show($('appView'), false); show($('topRight'), false); show($('loginView'), true);
   show($('codeBox'), false); show($('loginBtn'), false); show($('resendBtn'), false); show($('sendBtn'), true);
   $('code').value = ''; $('loginSub').textContent = 'Enter your phone number. We will send a 6-digit code by SMS.';
@@ -398,6 +435,7 @@ function enterApp() {
   $('tabs').innerHTML = TABS.filter(t => !t[2] || me.role === 'admin').map(t => `<button data-t="${t[0]}">${t[1]}</button>`).join('');
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => openTab(b.dataset.t));
   openTab('dash');
+  if(navigator.onLine) syncPending(); else syncLabel('Offline mode');
 }
 async function openTab(t) {
   TABS.forEach(x => show($('tab-' + x[0]), x[0] === t));
@@ -863,7 +901,7 @@ $('restoreBtn').onclick = async () => {
 newFormMode();
 (async () => {
   if (!token) return;
-  try { me = await api('/api/me'); enterApp(); } catch { localLogout(); }
+  try { me = await api('/api/me'); localStorage.setItem('lfm_user', JSON.stringify(me)); enterApp(); } catch { try { const saved=JSON.parse(localStorage.getItem('lfm_user')||'null'); if(saved&&!navigator.onLine){me=saved;enterApp();syncLabel('Offline mode');}else localLogout(); } catch { localLogout(); } }
 })();
 
 // ---------- Install prompt ----------

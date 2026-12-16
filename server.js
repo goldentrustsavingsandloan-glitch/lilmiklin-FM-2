@@ -947,6 +947,12 @@ async function api(req, res, p, m) {
 
   if (p === '/api/records' && m === 'POST') {
     const b = await readBody(req);
+    // Stable client mutation ID makes offline-create retries idempotent.
+    const clientMutationId = String(b.clientMutationId || '').slice(0, 100);
+    if (clientMutationId) {
+      const existing = db.records.find(x => x.clientMutationId === clientMutationId);
+      if (existing) return json(res, 200, existing);
+    }
     const phone = normPhone(b.phone);
 
     if (!String(b.name || '').trim() || !validPhone(phone)) {
@@ -972,6 +978,7 @@ async function api(req, res, p, m) {
 
     const r = {
       id: crypto.randomUUID(),
+      ...(clientMutationId ? {clientMutationId} : {}),
       name: String(b.name).trim(),
       phone,
       type,
@@ -1331,31 +1338,11 @@ const server = http.createServer(async (req, res) => {
 
     if (file === 'sw.js') {
       // Cache the app shell only. API responses remain live and are never cached.
-      const worker = `
-const CACHE_NAME = 'lilmiklin-fm-shell-v2';
-const APP_SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
-});
-self.addEventListener('fetch', event => {
-  const request = event.request;
-  const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then(response => {
-      if (response && response.ok) caches.open(CACHE_NAME).then(cache => cache.put('/', response.clone()));
-      return response;
-    }).catch(() => caches.match('/')));
-    return;
-  }
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
-    if (response && response.ok) caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
-    return response;
-  })));
-});
+      const worker = `const CACHE_NAME='lilmiklin-fm-offline-v3';
+const SHELL=['/','/manifest.json','/icon-192.png','/icon-512.png','/apple-touch-icon.png'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin||u.pathname.startsWith('/api/'))return;if(r.mode==='navigate'){e.respondWith(fetch(r).then(res=>{if(res.ok)caches.open(CACHE_NAME).then(c=>c.put('/',res.clone()));return res;}).catch(()=>caches.match('/')));return;}e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>{if(res.ok)caches.open(CACHE_NAME).then(c=>c.put(r,res.clone()));return res;})));});
 `;
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
       return res.end(worker);

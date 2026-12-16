@@ -71,3 +71,13 @@ persistent volume and point DATA_FILE at it, so staff accounts and bookings surv
 - server.js: backend, accounts, records, SMS
 - index.html, manifest.json, sw.js, icon.svg: the app screens and install files (can sit in a public/ folder or right next to server.js)
 - data.json: created automatically; holds staff, clients and message wording (passwords are stored hashed)
+
+
+## Offline mode
+- Sign in online once on each device. A local session profile and previously loaded records are kept on that device.
+- Cached bookings and client history remain viewable offline. New bookings/announcements, edits and payment updates, and deletions can be queued locally.
+- Queued changes synchronise when connectivity returns. New records use a stable mutation ID to avoid duplicate creates after retry.
+- SMS is not delivered offline; booking-related SMS is triggered when the queued record reaches the server.
+- Staff administration, bulk SMS, templates, activity logs, SMS balance, backup/restore and fresh login/activation require internet.
+- Local data is stored in browser storage on this device. Protect the phone with a screen lock and do not clear app storage while changes are pending.
+- Check that the header says "Online · synced" before assuming pending changes have reached the server.
