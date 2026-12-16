@@ -477,12 +477,15 @@ function renderRecords() {
     const pay = r.type === 'booking' && (r.price > 0 || r.paid > 0)
       ? `<div class="mut">💰 Price ${gh(r.price)} · Paid ${gh(r.paid)} · <b style="color:${owed(r) ? 'var(--red)' : 'var(--ok)'}">${owed(r) ? 'Owes ' + gh(owed(r)) : 'Fully paid'}</b></div>` : '';
     return `<div class="rec">
-      <b>${esc(r.name)}</b>${r.type === 'announcement' ? '<span class="tag">📢 announcement</span>' : `<span class="tag ${r.status}">${esc(r.status)}</span>`}${r.reminderSent ? '<span class="tag">🔔 reminded</span>' : ''}<br>
+      <b>${esc(r.name)}</b>${r.type === 'announcement' ? '<span class="tag">📢 announcement</span>' : ''}${r.type === 'announcement' && r.status !== 'cancelled' ? '' : `<span class="tag ${r.status}">${esc(r.status)}</span>`}${r.reminderSent ? '<span class="tag">🔔 reminded</span>' : ''}<br>
       <span class="mut">${esc(r.phone)}${r.date ? ' · ' + esc(r.date) : ''}${r.time ? ' ' + esc(r.time) : ''}</span>
       ${r.details ? `<div>${esc(r.details)}</div>` : ''}${pay}
       <div class="mut">${last || 'No SMS sent'} · by ${esc(r.createdBy || '')}</div>
       <button class="sm" onclick="resendRec('${r.id}','${r.type === 'announcement' ? 'announcement' : 'booking'}')">Resend SMS</button>
       <button class="sm" onclick="openEdit('${r.id}')">Edit</button>
+      ${r.status === 'cancelled'
+        ? `<button class="sm" onclick="restoreRec('${r.id}')">Restore</button>`
+        : `<button class="sm danger" onclick="cancelRec('${r.id}')">Cancel ${r.type === 'announcement' ? 'announcement' : 'booking'}</button>`}
       ${me.role === 'admin' ? `<button class="sm danger" onclick="delRec('${r.id}')">Delete</button>` : ''}
     </div>`;
   }).join('') : '<p class="mut">No records found.</p>';
@@ -492,13 +495,33 @@ async function resendRec(id, kind) {
   try { await api(`/api/records/${id}/resend`, 'POST', {kind}); await loadAll(); renderRecords(); note('recMsg', 'SMS resent.', true); }
   catch (e) { note('recMsg', e.message); }
 }
+async function cancelRec(id) {
+  const r = RECS.find(x => x.id === id); if (!r) return;
+  const what = r.type === 'announcement' ? 'announcement' : 'booking';
+  if (!confirm(`Cancel this ${what} for ${r.name}?`)) return;
+  const notify = confirm(`Send ${r.name} an SMS saying it was cancelled?\n\nOK = send SMS, Cancel = do not send`);
+  try { await api('/api/records/' + id, 'PUT', {status: 'cancelled', notify}); await loadAll(); renderRecords(); note('recMsg', `${what[0].toUpperCase() + what.slice(1)} cancelled.`, true); }
+  catch (e) { note('recMsg', e.message); }
+}
+async function restoreRec(id) {
+  const r = RECS.find(x => x.id === id); if (!r) return;
+  if (!confirm(`Restore this ${r.type} for ${r.name}?`)) return;
+  try {
+    await api('/api/records/' + id, 'PUT', {status: r.type === 'announcement' ? 'completed' : 'confirmed'});
+    await loadAll(); renderRecords(); note('recMsg', 'Restored.', true);
+  } catch (e) {
+    if (e.conflict && confirm(e.message + '\n\nRestore anyway?')) {
+      await api('/api/records/' + id, 'PUT', {status: 'confirmed', force: true}); await loadAll(); renderRecords();
+    } else note('recMsg', e.message);
+  }
+}
 async function delRec(id) {
   if (!confirm('Delete this record?')) return;
   try { await api('/api/records/' + id, 'DELETE'); await loadAll(); renderRecords(); } catch (e) { note('recMsg', e.message); }
 }
 function updateNotify() {
   const bk = !!editRec && editRec.type === 'booking';
-  show($('eNotifyRow'), bk && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
+  show($('eNotifyRow'), !!editRec && $('eStatus').value === 'cancelled' && editRec.status !== 'cancelled');
   show($('eThanksRow'), bk && $('eStatus').value === 'completed' && editRec.status !== 'completed');
   show($('eReceiptRow'), !!editRec && Number($('ePaid').value || 0) > Number(editRec.paid || 0));
 }
@@ -508,7 +531,9 @@ function openEdit(id) {
   $('eName').value = r.name; $('ePhone').value = r.phone; $('eDate').value = r.date || '';
   $('eTime').value = r.time || ''; $('eDetails').value = r.details || ''; $('eResend').checked = false;
   $('ePrice').value = r.price || ''; $('ePaid').value = r.paid || '';
-  show($('eStatusRow'), r.type === 'booking'); $('eStatus').value = r.status;
+  show($('eStatusRow'), true);
+  for (const o of $('eStatus').options) o.hidden = r.type === 'announcement' && (o.value === 'pending' || o.value === 'confirmed');
+  $('eStatus').value = r.status;
   $('eNotify').checked = true; $('eReceipt').checked = true; $('eThanks').checked = true; updateNotify();
   $('editDlg').showModal();
 }
@@ -520,7 +545,7 @@ $('eSave').onclick = async () => {
     const payload = {
       name: $('eName').value, phone: $('ePhone').value, date: $('eDate').value, time: $('eTime').value,
       details: $('eDetails').value, price: $('ePrice').value, paid: $('ePaid').value,
-      status: editRec.type === 'booking' ? $('eStatus').value : undefined,
+      status: $('eStatus').value,
       notify: $('eNotify').checked, resend: $('eResend').checked,
       receipt: $('eReceipt').checked && !$('eReceiptRow').classList.contains('hide'),
       thanks: $('eThanks').checked && !$('eThanksRow').classList.contains('hide')
